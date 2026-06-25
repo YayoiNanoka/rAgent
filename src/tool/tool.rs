@@ -1,0 +1,19 @@
+use serde_json::Value;
+
+use crate::Result;
+
+use super::ToolContext;
+
+pub trait Tool {
+    fn name(&self) -> &str;
+
+    fn description(&self) -> &str;
+
+    fn input_schema(&self) -> Option<&Value>;
+
+    fn is_long_running(&self) -> bool {
+        false
+    }
+
+    fn run(&self, ctx: &mut ToolContext, args: Value) -> Result<Value>;
+}

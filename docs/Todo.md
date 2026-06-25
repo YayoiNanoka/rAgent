@@ -140,29 +140,29 @@
 
 ## v0.5 Tool Calling Loop
 
-- [ ] 定义 `Tool` trait：
-  - [ ] name
-  - [ ] description
-  - [ ] input schema 可选
-  - [ ] run
-- [ ] 定义 `ToolContext`：
-  - [ ] invocation id
-  - [ ] session 只读信息
-  - [ ] event actions
-- [ ] 在 `LlmAgentConfig` 中加入 tools。
-- [ ] 模型请求中暴露 tool declarations。
-- [ ] `LlmAgent` 支持 model 返回 tool call。
-- [ ] tool call event 持久化到 session。
-- [ ] 执行匹配名称的 tool。
-- [ ] 生成 tool response event。
-- [ ] tool response event 进入下一轮 model request。
-- [ ] loop 直到 model 返回 final text。
-- [ ] 增加最大 step 限制，防止无限 tool loop。
-- [ ] 写 end-to-end 测试：
-  - [ ] fake model 第一次返回 tool call
-  - [ ] fake tool 返回 JSON 结果
-  - [ ] fake model 第二次返回最终答案
-  - [ ] session 中包含 user、tool call、tool response、final answer
+- [x] 定义 `Tool` trait：
+  - [x] name
+  - [x] description
+  - [x] input schema 可选
+  - [x] run
+- [x] 定义 `ToolContext`：
+  - [x] invocation id
+  - [x] session 只读信息
+  - [x] event actions
+- [x] 在 `LlmAgentConfig` 中加入 tools。
+- [x] 模型请求中暴露 tool declarations。
+- [x] `LlmAgent` 支持 model 返回 tool call。
+- [x] tool call event 持久化到 session。
+- [x] 执行匹配名称的 tool。
+- [x] 生成 tool response event。
+- [x] tool response event 进入下一轮 model request。
+- [x] loop 直到 model 返回 final text。
+- [x] 增加最大 step 限制，防止无限 tool loop。
+- [x] 写 end-to-end 测试：
+  - [x] fake model 第一次返回 tool call
+  - [x] fake tool 返回 JSON 结果
+  - [x] fake model 第二次返回最终答案
+  - [x] session 中包含 user、tool call、tool response、final answer
 
 ## v0.6 Instruction 与 History 处理
 

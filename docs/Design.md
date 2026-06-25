@@ -12,9 +12,9 @@
 Content / Part
   -> LlmRequest / LlmResponse
   -> Event / EventActions
-  -> 后续 Session
-  -> 后续 Runner
-  -> 后续 Agent / LlmAgent / Tool loop
+  -> Session
+  -> Runner
+  -> Agent / LlmAgent / Tool loop
 ```
 
 第一阶段的设计原则是：
@@ -36,14 +36,14 @@ src/
   lib.rs
   main.rs
   error.rs
-  content/mod.rs
-  event/mod.rs
-  model/mod.rs
-  session/mod.rs
-  tool/mod.rs
-  agent/mod.rs
-  llm_agent/mod.rs
-  runner/mod.rs
+  content/
+  event/
+  model/
+  session/
+  tool/
+  agent/
+  llm_agent/
+  runner/
 ```
 
 当前已经有实际数据结构的模块是：
@@ -55,9 +55,8 @@ src/
 - `agent`：Agent 抽象、调用上下文和自定义 Agent。
 - `runner`：一次用户输入的运行编排。
 - `llm_agent`：基于模型的最小 Agent 实现。
+- `tool`：可被模型调用的工具抽象和工具运行上下文。
 - `error`：基础错误类型和 `Result<T>` 别名。
-
-其他模块目前还是骨架，后续版本继续填充。
 
 ## content 模块
 
@@ -163,6 +162,7 @@ pub struct LlmRequest {
     pub model: String,
     pub system_prompt: Option<String>,
     pub contents: Vec<Content>,
+    pub tools: Vec<ToolDeclaration>,
 }
 ```
 
@@ -171,8 +171,9 @@ pub struct LlmRequest {
 - `model`：目标模型名称。
 - `system_prompt`：本次请求的系统提示词。
 - `contents`：发给模型的上下文消息列表。
+- `tools`：本次请求暴露给模型的工具声明。
 
-后续版本会在这里扩展工具声明、生成配置、streaming 配置等字段。
+后续版本会在这里扩展生成配置、streaming 配置等字段。
 
 ### LlmResponse
 
@@ -207,7 +208,41 @@ pub trait Model {
 
 ### FakeModel
 
-`FakeModel` 是测试模型。它返回固定的 `LlmResponse`，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求。
+`FakeModel` 是测试模型。它可以返回固定的 `LlmResponse`，也可以按顺序返回多轮响应，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求和 tool loop。
+
+## tool 模块
+
+`tool` 模块描述“模型可以调用什么能力”。当前先实现最小可执行工具，不实现完整 Toolset、权限和确认系统。
+
+### Tool
+
+```rust
+pub trait Tool {
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
+    fn input_schema(&self) -> Option<&serde_json::Value>;
+    fn is_long_running(&self) -> bool;
+    fn run(&self, ctx: &mut ToolContext, args: serde_json::Value) -> Result<serde_json::Value>;
+}
+```
+
+当前 `Tool` 直接挂在 `LlmAgentConfig.tools` 下。也就是说，第一版里 agent 的 tool list 就是该 agent 暴露给模型的工具边界。
+
+### ToolContext
+
+```rust
+pub struct ToolContext {
+    pub invocation_id: String,
+    pub session_snapshot: Session,
+    pub actions: EventActions,
+}
+```
+
+`ToolContext` 是工具执行环境。工具可以读取当前 session 快照，也可以通过 `actions.state_delta` 写入状态变更。状态变更会随着 tool response event 持久化进 session。
+
+### ToolDeclaration
+
+`ToolDeclaration` 是暴露给模型的工具声明，包含 name、description 和可选 input schema。
 
 ## event 模块
 

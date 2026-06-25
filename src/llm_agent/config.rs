@@ -1,0 +1,10 @@
+use crate::{model::Model, tool::Tool};
+
+pub struct LlmAgentConfig {
+    pub name: String,
+    pub description: String,
+    pub system_prompt: String,
+    pub model: Box<dyn Model>,
+    pub tools: Vec<Box<dyn Tool>>,
+    pub max_steps: usize,
+}

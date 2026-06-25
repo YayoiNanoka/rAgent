@@ -69,6 +69,7 @@ fn llm_request_and_response_use_content_as_the_model_boundary() {
         model: "fake-model".to_string(),
         system_prompt: Some("You are helpful.".to_string()),
         contents: vec![user_content.clone()],
+        tools: Vec::new(),
     };
     let response = LlmResponse {
         content: Some(model_content.clone()),
@@ -78,6 +79,7 @@ fn llm_request_and_response_use_content_as_the_model_boundary() {
     assert_eq!(request.model, "fake-model");
     assert_eq!(request.system_prompt, Some("You are helpful.".to_string()));
     assert_eq!(request.contents, vec![user_content]);
+    assert!(request.tools.is_empty());
     assert_eq!(response.content, Some(model_content));
     assert!(!response.partial);
 }
