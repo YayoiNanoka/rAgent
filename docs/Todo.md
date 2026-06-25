@@ -184,17 +184,17 @@
 
 ## v0.7 真实模型适配器
 
-- [ ] 选择第一个真实模型适配器：
+- [x] 选择第一个真实模型适配器：
   - [ ] Gemini adapter
-  - [ ] 或 OpenAI-compatible adapter
-- [ ] 把内部 `Content` / `Part` 转换成目标 SDK 请求。
-- [ ] 把目标 SDK 响应转换回 `LlmResponse`。
-- [ ] 支持文本响应。
-- [ ] 支持 tool call 响应。
-- [ ] 支持基础错误转换。
-- [ ] 使用环境变量读取 API key。
-- [ ] 增加一个可手动运行的 CLI demo。
-- [ ] 集成测试默认跳过，只有设置 API key 时才运行。
+  - [x] OpenAI-compatible adapter
+- [x] 把内部 `Content` / `Part` 转换成目标 SDK 请求。
+- [x] 把目标 SDK 响应转换回 `LlmResponse`。
+- [x] 支持文本响应。
+- [x] 支持 tool call 响应。
+- [x] 支持基础错误转换。
+- [x] 使用环境变量读取 API key。
+- [x] 增加一个可手动运行的 CLI demo。
+- [x] 集成测试默认跳过，只有设置 API key 时才运行。
 
 ## v0.8 Callback 生命周期
 

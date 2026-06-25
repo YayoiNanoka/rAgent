@@ -210,6 +210,45 @@ pub trait Model {
 
 `FakeModel` 是测试模型。它可以返回固定的 `LlmResponse`，也可以按顺序返回多轮响应，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求和 tool loop。
 
+### OpenAI-compatible adapter
+
+`OpenAiCompatibleModel` 是第一个真实模型适配器。它实现 `Model` trait，并通过 OpenAI-compatible HTTP API 调用真实模型。
+
+它负责在两种格式之间转换：
+
+```text
+r_agent: LlmRequest / Content / Part / ToolDeclaration
+  <-> OpenAI-compatible: chat completions messages / tools / tool_calls
+```
+
+当前支持：
+
+- 文本 user/model message。
+- tool call request message。
+- tool response message。
+- OpenAI-compatible 文本响应转 `Part::Text`。
+- OpenAI-compatible `tool_calls` 响应转 `Part::ToolCall`。
+- 从 `ModelConfig.base_url` 读取 API 地址。
+- 从 `ModelConfig.api_key_env` 指定的环境变量读取 API key。
+- 基础 HTTP status、transport、JSON 解析错误转换。
+
+目录结构：
+
+```text
+src/model/openai_compatible/
+  mod.rs
+  convert.rs
+  model.rs
+```
+
+手动运行 demo 位于：
+
+```text
+examples/openai_compatible_demo.rs
+```
+
+它是命令行 demo，不是 CLI model adapter。CLI model adapter 指“通过外部命令调用模型”，目前仍放在后续扩展中。
+
 ## llm_agent 模块
 
 `llm_agent` 模块把 agent、model、session history 和 tools 串起来。它负责构造 `LlmRequest`、调用模型、处理 tool call loop，并把模型响应转换成 event。

@@ -34,8 +34,8 @@
 
 - `ModelFactory`：从 `ModelConfig` 创建具体 model。
 - `AgentLoader`：从配置文件恢复 agent。
-- OpenAI-compatible adapter。
 - Gemini adapter。
+- CLI model adapter：通过外部命令调用模型，第一阶段可只支持纯文本，tool call 需要结构化 JSON 协议。
 - generation config：temperature、top_p、max_tokens 等。
 - token usage、finish reason、model version 等响应元数据。
 - streaming model API。

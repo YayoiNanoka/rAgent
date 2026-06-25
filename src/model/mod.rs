@@ -3,9 +3,11 @@ mod fake_model;
 mod llm;
 mod model;
 mod module;
+pub mod openai_compatible;
 
 pub use config::ModelConfig;
 pub use fake_model::FakeModel;
 pub use llm::{LlmRequest, LlmResponse};
 pub use model::Model;
 pub use module::MODULE;
+pub use openai_compatible::OpenAiCompatibleModel;

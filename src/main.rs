@@ -1,3 +1,87 @@
-fn main() {
-    println!("r_agent ADK demo skeleton");
+use serde_json::{Value, json};
+
+use r_agent::{
+    Result,
+    content::{Content, Part, Role},
+    llm_agent::{IncludeContents, LlmAgent, LlmAgentConfig},
+    model::{ModelConfig, OpenAiCompatibleModel},
+    runner::Runner,
+    session::InMemorySessionService,
+    tool::{Tool, ToolContext},
+};
+
+struct GetTimeTool;
+
+impl Tool for GetTimeTool {
+    fn name(&self) -> &str {
+        "get_time"
+    }
+
+    fn description(&self) -> &str {
+        "Returns the current Unix timestamp in seconds."
+    }
+
+    fn input_schema(&self) -> Option<&Value> {
+        None
+    }
+
+    fn run(&self, _ctx: &mut ToolContext, _args: Value) -> Result<Value> {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|err| r_agent::Error::msg(format!("system time error: {err}")))?
+            .as_secs();
+        Ok(json!({ "unix_seconds": seconds }))
+    }
+}
+
+fn main() -> Result<()> {
+    let prompt = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+    let prompt = if prompt.is_empty() {
+        "Call get_time, then tell me the current Unix timestamp.".to_string()
+    } else {
+        prompt
+    };
+    let api_key_env = std::env::var("R_AGENT_OPENAI_API_KEY_ENV")
+        .unwrap_or_else(|_| "DEEPSEEK_API_KEY".to_string());
+    let model_name =
+        std::env::var("R_AGENT_OPENAI_MODEL").unwrap_or_else(|_| "deepseek-v4-pro".to_string());
+    let base_url = std::env::var("R_AGENT_OPENAI_BASE_URL")
+        .unwrap_or_else(|_| "https://api.deepseek.com".to_string());
+
+    let model = OpenAiCompatibleModel::new(ModelConfig {
+        provider: "deepseek".to_string(),
+        protocol: "openai-compatible".to_string(),
+        model: model_name,
+        base_url: Some(base_url),
+        api_key_env: Some(api_key_env),
+    });
+    let agent = LlmAgent::new(LlmAgentConfig {
+        name: "assistant".to_string(),
+        description: "A DeepSeek-backed tool-using assistant.".to_string(),
+        system_prompt: "Use tools when useful, then answer the user.".to_string(),
+        model: Box::new(model),
+        tools: vec![Box::new(GetTimeTool)],
+        max_steps: 4,
+        include_contents: IncludeContents::Default,
+    });
+    let mut runner = Runner::new(
+        "deepseek_demo",
+        Box::new(agent),
+        InMemorySessionService::new(),
+        true,
+    );
+    let events = runner.run(
+        "demo_user",
+        "demo_session",
+        Content {
+            role: Role::User,
+            parts: vec![Part::Text(prompt)],
+        },
+    )?;
+
+    for event in events {
+        println!("{event:#?}");
+    }
+
+    Ok(())
 }
