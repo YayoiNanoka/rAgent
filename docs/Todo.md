@@ -166,21 +166,21 @@
 
 ## v0.6 Instruction 与 History 处理
 
-- [ ] 明确 system instruction 的表示方式。
-- [ ] 支持 `include_contents`：
-  - [ ] none
-  - [ ] default
-- [ ] 从 session history 构造模型上下文。
-- [ ] 过滤 partial event。
-- [ ] 保留 tool call / tool response 的顺序。
-- [ ] 支持简单 state 注入：
-  - [ ] `{key}` 从 session state 读取
-  - [ ] `{key?}` 表示可选
-- [ ] 写测试覆盖：
-  - [ ] instruction 注入 state
-  - [ ] 缺失必需 state 时报错
-  - [ ] 可选 state 缺失时不报错
-  - [ ] history 顺序稳定
+- [x] 明确 `system_prompt` 的表示方式。
+- [x] 支持 `include_contents`：
+  - [x] none
+  - [x] default
+- [x] 从 session history 构造模型上下文。
+- [x] 过滤 partial event。
+- [x] 保留 tool call / tool response 的顺序。
+- [x] 支持简单 state 注入：
+  - [x] `{key}` 从 session state 读取
+  - [x] `{key?}` 表示可选
+- [x] 写测试覆盖：
+  - [x] system_prompt 注入 state
+  - [x] 缺失必需 state 时报错
+  - [x] 可选 state 缺失时不报错
+  - [x] history 顺序稳定
 
 ## v0.7 真实模型适配器
 

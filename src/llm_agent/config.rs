@@ -1,5 +1,7 @@
 use crate::{model::Model, tool::Tool};
 
+use super::IncludeContents;
+
 pub struct LlmAgentConfig {
     pub name: String,
     pub description: String,
@@ -7,4 +9,5 @@ pub struct LlmAgentConfig {
     pub model: Box<dyn Model>,
     pub tools: Vec<Box<dyn Tool>>,
     pub max_steps: usize,
+    pub include_contents: IncludeContents,
 }

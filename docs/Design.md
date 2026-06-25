@@ -210,6 +210,69 @@ pub trait Model {
 
 `FakeModel` 是测试模型。它可以返回固定的 `LlmResponse`，也可以按顺序返回多轮响应，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求和 tool loop。
 
+## llm_agent 模块
+
+`llm_agent` 模块把 agent、model、session history 和 tools 串起来。它负责构造 `LlmRequest`、调用模型、处理 tool call loop，并把模型响应转换成 event。
+
+### LlmAgentConfig
+
+核心字段：
+
+```rust
+pub struct LlmAgentConfig {
+    pub name: String,
+    pub description: String,
+    pub system_prompt: String,
+    pub model: Box<dyn Model>,
+    pub tools: Vec<Box<dyn Tool>>,
+    pub max_steps: usize,
+    pub include_contents: IncludeContents,
+}
+```
+
+`system_prompt` 是 agent 的稳定系统提示词。它会进入 `LlmRequest.system_prompt`，不会混入 `contents`。
+
+### IncludeContents
+
+```rust
+pub enum IncludeContents {
+    None,
+    Default,
+}
+```
+
+`IncludeContents::Default` 会把 session 中所有非 partial event 的 content 按原始顺序放入模型请求。
+
+`IncludeContents::None` 只保留当前 `invocation_id` 对应的非 partial event content。它用于不希望旧历史影响当前模型请求的场景。
+
+### History 构造
+
+构造模型上下文时会：
+
+- 过滤 `partial == true` 的 event。
+- 保留 session event 的原始顺序。
+- 保留 tool call 和 tool response 的相对顺序。
+- 根据 `include_contents` 决定是否包含旧 invocation 的 history。
+
+这保证 tool loop 中下一轮模型请求可以看到：
+
+```text
+User
+Model ToolCall
+Tool ToolResponse
+```
+
+### system_prompt state 注入
+
+`system_prompt` 支持从 session state 注入简单占位符：
+
+```text
+{key}   必需值，缺失时报错。
+{key?}  可选值，缺失时替换为空字符串。
+```
+
+如果 state value 是 JSON string，则注入字符串本身；其他 JSON 值使用 JSON 文本表示。
+
 ## tool 模块
 
 `tool` 模块描述“模型可以调用什么能力”。当前先实现最小可执行工具，不实现完整 Toolset、权限和确认系统。

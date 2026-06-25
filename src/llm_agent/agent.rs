@@ -13,7 +13,7 @@ use crate::{
     tool::{Tool, ToolContext, ToolDeclaration},
 };
 
-use super::LlmAgentConfig;
+use super::{IncludeContents, LlmAgentConfig};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -24,6 +24,7 @@ pub struct LlmAgent {
     model: Box<dyn Model>,
     tools: Vec<Box<dyn Tool>>,
     max_steps: usize,
+    include_contents: IncludeContents,
 }
 
 impl LlmAgent {
@@ -35,26 +36,45 @@ impl LlmAgent {
             model: config.model,
             tools: config.tools,
             max_steps: config.max_steps,
+            include_contents: config.include_contents,
         }
     }
 
-    fn build_request(&self, session_snapshot: &Session) -> LlmRequest {
-        let contents = session_snapshot
+    fn build_request(
+        &self,
+        ctx: &InvocationContext,
+        session_snapshot: &Session,
+    ) -> Result<LlmRequest> {
+        Ok(LlmRequest {
+            model: self.model.name().to_string(),
+            system_prompt: self.render_system_prompt(session_snapshot)?,
+            contents: self.build_contents(ctx, session_snapshot),
+            tools: self.tool_declarations(),
+        })
+    }
+
+    fn build_contents(&self, ctx: &InvocationContext, session_snapshot: &Session) -> Vec<Content> {
+        session_snapshot
             .events
             .iter()
+            .filter(|event| !event.partial)
+            .filter(|event| match self.include_contents {
+                IncludeContents::Default => true,
+                IncludeContents::None => event.invocation_id == ctx.invocation_id,
+            })
             .filter_map(|event| event.content.clone())
-            .collect();
+            .collect()
+    }
 
-        LlmRequest {
-            model: self.model.name().to_string(),
-            system_prompt: if self.system_prompt.is_empty() {
-                None
-            } else {
-                Some(self.system_prompt.clone())
-            },
-            contents,
-            tools: self.tool_declarations(),
+    fn render_system_prompt(&self, session_snapshot: &Session) -> Result<Option<String>> {
+        if self.system_prompt.is_empty() {
+            return Ok(None);
         }
+
+        Ok(Some(render_state_template(
+            &self.system_prompt,
+            session_snapshot,
+        )?))
     }
 
     fn tool_declarations(&self) -> Vec<ToolDeclaration> {
@@ -87,11 +107,11 @@ impl Agent for LlmAgent {
 
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>> {
         let max_steps = self.max_steps.max(1);
-        let mut session_snapshot = ctx.session_snapshot;
+        let mut session_snapshot = ctx.session_snapshot.clone();
         let mut events = Vec::new();
 
         for _ in 0..max_steps {
-            let request = self.build_request(&session_snapshot);
+            let request = self.build_request(&ctx, &session_snapshot)?;
             let response = self.model.generate(request)?;
             let model_event = Event {
                 id: next_id("llm-event"),
@@ -165,6 +185,49 @@ fn tool_calls_from_event(event: &Event) -> Vec<ToolCall> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn render_state_template(template: &str, session_snapshot: &Session) -> Result<String> {
+    let mut output = String::new();
+    let mut remaining = template;
+
+    while let Some(start) = remaining.find('{') {
+        output.push_str(&remaining[..start]);
+        let after_start = &remaining[start + 1..];
+        let Some(end) = after_start.find('}') else {
+            output.push_str(&remaining[start..]);
+            return Ok(output);
+        };
+
+        let placeholder = &after_start[..end];
+        output.push_str(&render_placeholder(placeholder, session_snapshot)?);
+        remaining = &after_start[end + 1..];
+    }
+
+    output.push_str(remaining);
+    Ok(output)
+}
+
+fn render_placeholder(placeholder: &str, session_snapshot: &Session) -> Result<String> {
+    let optional = placeholder.ends_with('?');
+    let key = if optional {
+        &placeholder[..placeholder.len() - 1]
+    } else {
+        placeholder
+    };
+
+    let Some(value) = session_snapshot.state.get(key) else {
+        if optional {
+            return Ok(String::new());
+        }
+
+        return Err(Error::msg(format!("missing state value: {key}")));
+    };
+
+    Ok(value
+        .as_str()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| value.to_string()))
 }
 
 fn next_id(prefix: &str) -> String {
