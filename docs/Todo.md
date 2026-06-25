@@ -28,37 +28,38 @@
 
 ## v0.1 内容与事件模型
 
-- [ ] 实现 `Role`：
-  - [ ] `User`
-  - [ ] `Model`
-  - [ ] `Tool`
-- [ ] 实现 `Content`，表示一条消息内容。
-- [ ] 实现 `Part`：
-  - [ ] 文本 part
-  - [ ] tool call part
-  - [ ] tool response part
-- [ ] 实现 `ToolCall`：
-  - [ ] call id
-  - [ ] tool name
-  - [ ] JSON 参数
-- [ ] 实现 `ToolResponse`：
-  - [ ] call id
-  - [ ] tool name
-  - [ ] JSON 结果
-- [ ] 实现 `LlmRequest` 和 `LlmResponse`。
-- [ ] 实现 `Event`：
-  - [ ] id
-  - [ ] invocation id
-  - [ ] author
-  - [ ] content
-  - [ ] actions
-  - [ ] partial 标记
-- [ ] 实现 `EventActions`：
-  - [ ] state delta
-  - [ ] transfer target 预留字段
-  - [ ] skip summarization 预留字段
-- [ ] 实现 `Event::is_final_response()`。
-- [ ] 为 `Event::is_final_response()` 写单元测试。
+- [x] 实现 `Role`：
+  - [x] `User`
+  - [x] `Model`
+  - [x] `Tool`
+- [x] 实现 `Content`，表示一条消息内容。
+- [x] 实现 `Part`：
+  - [x] 文本 part
+  - [x] tool call part
+  - [x] tool response part
+- [x] 实现 `ToolCall`：
+  - [x] call id
+  - [x] tool name
+  - [x] JSON 参数
+- [x] 实现 `ToolResponse`：
+  - [x] call id
+  - [x] tool name
+  - [x] JSON 结果
+- [x] 实现 `LlmRequest` 和 `LlmResponse`。
+- [x] 实现 `Event`：
+  - [x] id
+  - [x] invocation id
+  - [x] author
+  - [x] timestamp
+  - [x] content
+  - [x] actions
+  - [x] partial 标记
+- [x] 实现 `EventActions`：
+  - [x] state delta
+  - [x] transfer target 预留字段
+  - [x] skip summarization 预留字段
+- [x] 实现 `Event::is_final_response()`。
+- [x] 为 `Event::is_final_response()` 写单元测试。
 
 ## v0.2 Session 与内存存储
 

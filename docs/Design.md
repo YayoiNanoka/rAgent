@@ -1,0 +1,344 @@
+# r_agent 当前设计文档
+
+本文档记录 `r_agent` 当前已经落地的设计。后续每完成一个小版本，都应同步更新本文档，让它始终反映代码中的真实结构和设计取舍
+
+## 设计目标
+
+`r_agent` 的目标是用 Rust 实现一个参考 Google ADK 思想的 Agent Development Kit。当前阶段不追求完整复刻 Google ADK，而是先建立最小、清晰、可测试的核心骨架。
+
+当前主线是：
+
+```text
+Content / Part
+  -> LlmRequest / LlmResponse
+  -> Event / EventActions
+  -> 后续 Session
+  -> 后续 Runner
+  -> 后续 Agent / LlmAgent / Tool loop
+```
+
+第一阶段的设计原则是：
+
+- 功能小，但边界要能继续扩展。
+- 参考 Google ADK 的概念，不逐行翻译 Go 实现。
+- 内部数据结构优先保持 Rust idiomatic。
+- 暂时不引入 server、plugin、artifact、memory、telemetry 等生产级复杂度。
+- 每个版本都必须有测试证明核心行为。
+
+## 当前模块结构
+
+当前 crate 名称是 `r_agent`。
+
+源码模块：
+
+```text
+src/
+  lib.rs
+  main.rs
+  error.rs
+  content/mod.rs
+  event/mod.rs
+  model/mod.rs
+  session/mod.rs
+  tool/mod.rs
+  agent/mod.rs
+  llm_agent/mod.rs
+  runner/mod.rs
+```
+
+当前已经有实际数据结构的模块是：
+
+- `content`：消息内容模型。
+- `model`：LLM 请求和响应边界。
+- `event`：ADK 内部事件模型。
+- `error`：基础错误类型和 `Result<T>` 别名。
+
+其他模块目前还是骨架，后续版本继续填充。
+
+## content 模块
+
+`content` 模块描述“消息本身长什么样”。它不负责运行逻辑，也不负责真正执行工具。
+
+### Role
+
+`Role` 表示一条消息由谁产生：
+
+```rust
+pub enum Role {
+    User,
+    Model,
+    Tool,
+}
+```
+
+含义：
+
+- `User`：最终用户输入。
+- `Model`：模型或 agent 生成的内容。
+- `Tool`：工具执行后的返回内容。
+
+`Role` 是 enum，不是 trait。它只是消息协议中的身份标记。
+
+### Content
+
+`Content` 表示一条消息：
+
+```rust
+pub struct Content {
+    pub role: Role,
+    pub parts: Vec<Part>,
+}
+```
+
+一条消息使用 `Vec<Part>`，而不是单个 `String`，是为了支持非纯文本内容。现在支持文本、工具调用和工具结果，后续可以继续扩展文件、图片、音频等 part。
+
+### Part
+
+`Part` 表示消息中的一个片段：
+
+```rust
+pub enum Part {
+    Text(String),
+    ToolCall(ToolCall),
+    ToolResponse(ToolResponse),
+}
+```
+
+当前三种 part：
+
+- `Text`：普通文本。
+- `ToolCall`：模型请求调用某个工具。
+- `ToolResponse`：工具执行后的结果。
+
+### ToolCall
+
+`ToolCall` 是模型请求调用工具时产生的数据：
+
+```rust
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub args: serde_json::Value,
+}
+```
+
+字段含义：
+
+- `id`：本次工具调用 ID，用于和工具结果对应。
+- `name`：工具名称，例如 `get_weather`。
+- `args`：工具参数，使用 `serde_json::Value` 表示动态 JSON。
+
+`ToolCall` 不是工具实现。真正可执行的工具后续会放在 `tool` 模块中。
+
+### ToolResponse
+
+`ToolResponse` 是工具执行后的结果：
+
+```rust
+pub struct ToolResponse {
+    pub call_id: String,
+    pub name: String,
+    pub result: serde_json::Value,
+}
+```
+
+字段含义：
+
+- `call_id`：对应原始 `ToolCall.id`。
+- `name`：工具名称。
+- `result`：工具返回值，使用 `serde_json::Value` 表示动态 JSON。
+
+## model 模块
+
+`model` 模块描述 ADK 和底层 LLM 之间的数据边界。
+
+### LlmRequest
+
+```rust
+pub struct LlmRequest {
+    pub model: String,
+    pub contents: Vec<Content>,
+}
+```
+
+含义：
+
+- `model`：目标模型名称。
+- `contents`：发给模型的上下文消息列表。
+
+后续版本会在这里扩展工具声明、生成配置、streaming 配置等字段。
+
+### LlmResponse
+
+```rust
+pub struct LlmResponse {
+    pub content: Option<Content>,
+    pub partial: bool,
+}
+```
+
+含义：
+
+- `content`：模型返回的主要内容。
+- `partial`：是否是流式输出中的中间片段。
+
+当前先不加入 token usage、finish reason、model version、grounding metadata 等字段。这些属于真实模型适配和生产观测阶段的需求。
+
+## event 模块
+
+`event` 模块描述 ADK 运行过程中发生的一件事。它比 `Content` 多了运行时元数据和副作用。
+
+### Event
+
+```rust
+pub struct Event {
+    pub id: String,
+    pub invocation_id: String,
+    pub author: String,
+    pub timestamp: SystemTime,
+    pub content: Option<Content>,
+    pub actions: EventActions,
+    pub partial: bool,
+}
+```
+
+字段含义：
+
+- `id`：事件 ID。
+- `invocation_id`：本次用户请求对应的一次 invocation ID。
+- `author`：事件作者，例如 `user`、agent 名称或 tool 名称。
+- `timestamp`：事件创建时间，当前使用 `std::time::SystemTime`。
+- `content`：事件携带的消息内容。
+- `actions`：事件带来的副作用。
+- `partial`：是否是 streaming 中间事件。
+
+### timestamp
+
+`timestamp` 是事件时间戳。
+
+当前内部类型使用：
+
+```rust
+std::time::SystemTime
+```
+
+原因：
+
+- 标准库类型，不额外引入时间库。
+- 有明确时间语义，适合比较和排序。
+- 后续做 JSON API 或持久化时，可以再转换成 RFC3339 字符串或 Unix timestamp milliseconds。
+
+### partial
+
+`partial` 表示这个 event 是否是流式输出中的中间片段。
+
+例如 streaming 输出可能是：
+
+```text
+partial: true   "上海"
+partial: true   "上海现在"
+partial: false  "上海现在 30 度。"
+```
+
+`partial = true` 的 event 后续通常只用于 UI 展示，不应写入 session history。完整的 `partial = false` event 才适合持久化。
+
+当前 v0.1 还没有实现 streaming，但 `partial` 已经会参与 `Event::is_final_response()` 的判断。
+
+## EventActions
+
+`EventActions` 表示某个 event 带来的副作用：
+
+```rust
+pub struct EventActions {
+    pub state_delta: Map<String, Value>,
+    pub transfer_to_agent: Option<String>,
+    pub skip_summarization: bool,
+}
+```
+
+字段含义：
+
+- `state_delta`：事件对 session state 的修改。v0.2 `append_event` 会合并它。
+- `transfer_to_agent`：预留给后续多 agent transfer。
+- `skip_summarization`：表示这个 event 可以直接视为最终事件，不需要再交给模型总结。
+
+### transfer_to_agent
+
+`transfer_to_agent` 表示当前 agent 决定把控制权交给另一个 agent。
+
+例如：
+
+```text
+root_agent -> weather_agent
+```
+
+这个字段不是消息内容，而是运行控制指令，因此放在 `EventActions` 中。
+
+### skip_summarization
+
+普通工具链路通常是：
+
+```text
+Model: call tool
+Tool: result JSON
+Model: summarize result into final answer
+```
+
+如果某个 event 设置了 `skip_summarization = true`，表示不需要再走最后一步总结，这个 event 可以直接结束当前轮。
+
+## EventKind 与事件类型推导
+
+当前没有在 `Event` 里存储 `event_type` 字段，而是提供派生方法：
+
+```rust
+pub enum EventKind {
+    UserMessage,
+    ModelToolCall,
+    ToolResponse,
+    ModelResponse,
+    Unknown,
+}
+```
+
+使用：
+
+```rust
+event.kind()
+```
+
+这样做的原因是避免重复状态。因为 `Content.role` 和 `Part` 已经能表达事件类型，如果再存一个 `event_type` 字段，可能出现不一致。
+
+推导规则：
+
+```text
+没有 content              -> Unknown
+包含 ToolCall part        -> ModelToolCall
+包含 ToolResponse part    -> ToolResponse
+Role::User                -> UserMessage
+Role::Model               -> ModelResponse
+Role::Tool                -> ToolResponse
+```
+
+## Event::is_final_response()
+
+`Event::is_final_response()` 判断某个 event 是否可以作为当前 agent 本轮的最终响应。
+
+当前规则：
+
+```text
+skip_summarization = true -> final
+partial = true            -> not final
+没有 content              -> not final
+包含 ToolCall             -> not final
+包含 ToolResponse         -> not final
+其他普通内容              -> final
+```
+
+这条规则服务于后续 LLM tool loop：
+
+```text
+模型返回普通文本       -> 可以结束
+模型返回工具调用       -> 需要执行工具
+工具返回结果           -> 需要继续交给模型总结
+streaming 中间片段     -> 不能结束
+```

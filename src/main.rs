@@ -1,3 +1,3 @@
 fn main() {
-    println!("rAgent ADK demo skeleton");
+    println!("r_agent ADK demo skeleton");
 }
