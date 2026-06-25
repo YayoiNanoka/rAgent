@@ -87,56 +87,56 @@
 
 ## v0.3 Agent 与 Runner 主链路
 
-- [ ] 定义 `InvocationContext`：
-  - [ ] app name
-  - [ ] user id
-  - [ ] session id
-  - [ ] invocation id
-  - [ ] 当前 session
-  - [ ] 当前 agent 名称
-  - [ ] 用户输入
-- [ ] 定义 `Agent` trait：
-  - [ ] name
-  - [ ] description
-  - [ ] run
-- [ ] 实现 `CustomAgent`，允许用闭包或 handler 快速创建 agent。
-- [ ] 定义 `Runner`：
-  - [ ] app name
-  - [ ] root agent
-  - [ ] session service
-  - [ ] auto create session
-- [ ] 实现 `Runner::run`：
-  - [ ] 获取或创建 session
-  - [ ] 把用户输入写成 user event
-  - [ ] 创建 invocation context
-  - [ ] 调用 root agent
-  - [ ] 持久化 agent 产出的非 partial event
-  - [ ] 返回本轮 events
-- [ ] 写 end-to-end 测试：
-  - [ ] 用户输入进入 session
-  - [ ] custom agent 产出回复
-  - [ ] runner 持久化最终回复
+- [x] 定义 `InvocationContext`：
+  - [x] app name
+  - [x] user id
+  - [x] session id
+  - [x] invocation id
+  - [x] 当前 session
+  - [x] 当前 agent 名称
+  - [x] 用户输入
+- [x] 定义 `Agent` trait：
+  - [x] name
+  - [x] description
+  - [x] run
+- [x] 实现 `CustomAgent`，允许用闭包或 handler 快速创建 agent。
+- [x] 定义 `Runner`：
+  - [x] app name
+  - [x] root agent
+  - [x] session service
+  - [x] auto create session
+- [x] 实现 `Runner::run`：
+  - [x] 获取或创建 session
+  - [x] 把用户输入写成 user event
+  - [x] 创建 invocation context
+  - [x] 调用 root agent
+  - [x] 持久化 agent 产出的非 partial event
+  - [x] 返回本轮 events
+- [x] 写 end-to-end 测试：
+  - [x] 用户输入进入 session
+  - [x] custom agent 产出回复
+  - [x] runner 持久化最终回复
 
 ## v0.4 Model 抽象与最小 LlmAgent
 
-- [ ] 定义 `Model` trait：
-  - [ ] name
-  - [ ] generate
-- [ ] 实现 `FakeModel`，用于测试固定模型响应。
-- [ ] 定义 `LlmAgentConfig`：
-  - [ ] name
-  - [ ] description
-  - [ ] instruction
-  - [ ] model
-- [ ] 实现最小 `LlmAgent`：
-  - [ ] 从 session events 构造 `LlmRequest`
-  - [ ] 添加 instruction
-  - [ ] 调用 model
-  - [ ] 把 `LlmResponse` 转成 agent event
-- [ ] 写测试覆盖：
-  - [ ] model 返回文本
-  - [ ] llm agent 产出 final event
-  - [ ] runner 能持久化 llm agent 的回复
+- [x] 定义 `Model` trait：
+  - [x] name
+  - [x] generate
+- [x] 实现 `FakeModel`，用于测试固定模型响应。
+- [x] 定义 `LlmAgentConfig`：
+  - [x] name
+  - [x] description
+  - [x] system prompt
+  - [x] model
+- [x] 实现最小 `LlmAgent`：
+  - [x] 从 session events 构造 `LlmRequest`
+  - [x] 添加 system prompt
+  - [x] 调用 model
+  - [x] 把 `LlmResponse` 转成 agent event
+- [x] 写测试覆盖：
+  - [x] model 返回文本
+  - [x] llm agent 产出 final event
+  - [x] runner 能持久化 llm agent 的回复
 
 ## v0.5 Tool Calling Loop
 

@@ -52,6 +52,9 @@ src/
 - `model`：LLM 请求和响应边界。
 - `event`：ADK 内部事件模型。
 - `session`：会话、状态和内存会话存储。
+- `agent`：Agent 抽象、调用上下文和自定义 Agent。
+- `runner`：一次用户输入的运行编排。
+- `llm_agent`：基于模型的最小 Agent 实现。
 - `error`：基础错误类型和 `Result<T>` 别名。
 
 其他模块目前还是骨架，后续版本继续填充。
@@ -158,6 +161,7 @@ pub struct ToolResponse {
 ```rust
 pub struct LlmRequest {
     pub model: String,
+    pub system_prompt: Option<String>,
     pub contents: Vec<Content>,
 }
 ```
@@ -165,6 +169,7 @@ pub struct LlmRequest {
 含义：
 
 - `model`：目标模型名称。
+- `system_prompt`：本次请求的系统提示词。
 - `contents`：发给模型的上下文消息列表。
 
 后续版本会在这里扩展工具声明、生成配置、streaming 配置等字段。
@@ -184,6 +189,25 @@ pub struct LlmResponse {
 - `partial`：是否是流式输出中的中间片段。
 
 当前先不加入 token usage、finish reason、model version、grounding metadata 等字段。这些属于真实模型适配和生产观测阶段的需求。
+
+### Model
+
+```rust
+pub trait Model {
+    fn name(&self) -> &str;
+    fn generate(&self, request: LlmRequest) -> Result<LlmResponse>;
+}
+```
+
+`Model` 是底层 LLM 的运行接口。`LlmAgent` 只依赖这个 trait，不关心具体模型来自哪个 provider。
+
+### ModelConfig
+
+`ModelConfig` 是模型配置数据，包含 provider、protocol、model、base url、api key 环境变量名等字段。它描述“如何创建一个模型”，但它本身不负责调用模型。
+
+### FakeModel
+
+`FakeModel` 是测试模型。它返回固定的 `LlmResponse`，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求。
 
 ## event 模块
 
@@ -408,3 +432,100 @@ HashMap<SessionKey, Session>
 1. 把 event 追加到 session.events
 2. 把 event.actions.state_delta 合并到 session.state
 ```
+
+## agent 模块
+
+`agent` 模块定义 Agent 的统一运行协议。
+
+### InvocationContext
+
+```rust
+pub struct InvocationContext {
+    pub app_name: String,
+    pub user_id: String,
+    pub session_id: String,
+    pub invocation_id: String,
+    pub session_snapshot: Session,
+    pub agent_name: String,
+    pub user_input: Content,
+}
+```
+
+`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。
+
+### Agent
+
+```rust
+pub trait Agent {
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
+    fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
+}
+```
+
+当前 `run` 返回 `Vec<Event>`。后续支持 streaming 时，再考虑改成 stream 形式。
+
+### CustomAgent
+
+`CustomAgent` 用闭包创建 Agent，主要用于测试、demo 和自定义逻辑。
+
+## llm_agent 模块
+
+`llm_agent` 模块提供最小的模型 Agent 实现。
+
+### LlmAgentConfig
+
+```rust
+pub struct LlmAgentConfig {
+    pub name: String,
+    pub description: String,
+    pub system_prompt: String,
+    pub model: Box<dyn Model>,
+}
+```
+
+`system_prompt` 是这个 Agent 的系统提示词。运行时它会进入 `LlmRequest.system_prompt`，不会混入 `contents`。
+
+### LlmAgent
+
+`LlmAgent` 实现 `Agent` trait。当前 `run` 流程：
+
+```text
+1. 从 ctx.session_snapshot.events 取出每个 event.content
+2. 构造 LlmRequest
+3. 调用 model.generate(request)
+4. 把 LlmResponse 包装成 Event
+5. 返回单个 agent event
+```
+
+当前 `LlmAgent` 只做一次模型调用，不处理 tool calling loop。
+
+## runner 模块
+
+`Runner` 负责一次用户输入的外层编排。
+
+```rust
+pub struct Runner<S: SessionService> {
+    pub app_name: String,
+    pub root_agent: Box<dyn Agent>,
+    pub session_service: S,
+    pub auto_create_session: bool,
+}
+```
+
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+
+### Runner::run
+
+当前主流程：
+
+```text
+1. 获取 session；如果不存在且 auto_create_session=true，则创建 session
+2. 把用户输入包装成 user event 并写入 session
+3. 重新读取 session，创建 InvocationContext
+4. 调用 root_agent.run(ctx)
+5. 持久化 agent 返回的非 partial event
+6. 返回本轮 user event 和 agent events
+```
+
+`partial = true` 的 agent event 会返回给调用方，但不会写入 session history。
