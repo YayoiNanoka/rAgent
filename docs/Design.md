@@ -51,6 +51,7 @@ src/
 - `content`：消息内容模型。
 - `model`：LLM 请求和响应边界。
 - `event`：ADK 内部事件模型。
+- `session`：会话、状态和内存会话存储。
 - `error`：基础错误类型和 `Result<T>` 别名。
 
 其他模块目前还是骨架，后续版本继续填充。
@@ -341,4 +342,69 @@ partial = true            -> not final
 模型返回工具调用       -> 需要执行工具
 工具返回结果           -> 需要继续交给模型总结
 streaming 中间片段     -> 不能结束
+```
+
+## session 模块
+
+`session` 模块负责保存一条对话线程中的事件历史和当前状态。
+
+### Session
+
+```rust
+pub struct Session {
+    pub app_name: String,
+    pub user_id: String,
+    pub id: String,
+    pub events: Vec<Event>,
+    pub state: State,
+}
+```
+
+字段含义：
+
+- `app_name`：应用名称。
+- `user_id`：用户 ID。
+- `id`：session ID。
+- `events`：这条 session 中按追加顺序保存的事件历史。
+- `state`：当前 session 的键值状态。
+
+### State
+
+```rust
+pub type State = HashMap<String, serde_json::Value>;
+```
+
+第一版使用 `HashMap<String, Value>` 表示 session 状态。它和 `events` 不同：`events` 记录发生过什么，`state` 记录当前保存了什么。
+
+### SessionService
+
+`SessionService` 是会话存储接口：
+
+```rust
+pub trait SessionService {
+    fn create(...);
+    fn get(...);
+    fn list(...);
+    fn delete(...);
+    fn append_event(...);
+}
+```
+
+后续 `Runner` 应依赖这个 trait，而不是依赖某个具体存储实现。
+
+### InMemorySessionService
+
+`InMemorySessionService` 是 `SessionService` 的内存实现，内部使用：
+
+```rust
+HashMap<SessionKey, Session>
+```
+
+`SessionKey` 由 `app_name`、`user_id`、`session_id` 组成，用来唯一定位一条 session。
+
+`append_event` 会做两件事：
+
+```text
+1. 把 event 追加到 session.events
+2. 把 event.actions.state_delta 合并到 session.state
 ```

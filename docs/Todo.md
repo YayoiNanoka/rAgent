@@ -1,4 +1,4 @@
-# rAgent ADK Todo
+# r_agent ADK Todo
 
 目标：先实现一个最小可运行的 Rust ADK，再按版本逐步扩展到接近 Google ADK 的能力。
 
@@ -63,27 +63,27 @@
 
 ## v0.2 Session 与内存存储
 
-- [ ] 实现 `Session`：
-  - [ ] app name
-  - [ ] user id
-  - [ ] session id
-  - [ ] events
-  - [ ] state
-- [ ] 实现 `State`，第一版使用 `HashMap<String, serde_json::Value>`。
-- [ ] 定义 `SessionService` trait：
-  - [ ] create
-  - [ ] get
-  - [ ] list
-  - [ ] delete
-  - [ ] append_event
-- [ ] 实现 `InMemorySessionService`。
-- [ ] `append_event` 写入事件时合并 `EventActions.state_delta`。
-- [ ] 写测试覆盖：
-  - [ ] 创建 session
-  - [ ] 获取 session
-  - [ ] 追加 user event
-  - [ ] 追加 model event
-  - [ ] state delta 合并
+- [x] 实现 `Session`：
+  - [x] app name
+  - [x] user id
+  - [x] session id
+  - [x] events
+  - [x] state
+- [x] 实现 `State`，第一版使用 `HashMap<String, serde_json::Value>`。
+- [x] 定义 `SessionService` trait：
+  - [x] create
+  - [x] get
+  - [x] list
+  - [x] delete
+  - [x] append_event
+- [x] 实现 `InMemorySessionService`。
+- [x] `append_event` 写入事件时合并 `EventActions.state_delta`。
+- [x] 写测试覆盖：
+  - [x] 创建 session
+  - [x] 获取 session
+  - [x] 追加 user event
+  - [x] 追加 model event
+  - [x] state delta 合并
 
 ## v0.3 Agent 与 Runner 主链路
 
