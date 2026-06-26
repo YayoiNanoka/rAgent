@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use r_agent::{
     Result,
     content::{Content, Part, Role},
-    llm_agent::{IncludeContents, LlmAgent, LlmAgentConfig},
+    llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     model::{ModelConfig, OpenAiCompatibleModel},
     runner::Runner,
     session::InMemorySessionService,
@@ -63,6 +63,7 @@ fn main() -> Result<()> {
         tools: vec![Box::new(GetTimeTool)],
         max_steps: 4,
         include_contents: IncludeContents::Default,
+        callbacks: LlmAgentCallbacks::default(),
     });
     let mut runner = Runner::new(
         "openai_compatible_demo",

@@ -4,7 +4,7 @@ use r_agent::{
     Result,
     content::{Content, Part, Role, ToolCall},
     event::EventKind,
-    llm_agent::{IncludeContents, LlmAgent, LlmAgentConfig},
+    llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     model::{FakeModel, LlmResponse},
     runner::Runner,
     session::{InMemorySessionService, SessionService},
@@ -76,6 +76,7 @@ fn llm_agent_runs_tool_loop_until_final_response() {
         tools: vec![Box::new(WeatherTool)],
         max_steps: 4,
         include_contents: IncludeContents::Default,
+        callbacks: LlmAgentCallbacks::default(),
     });
     let mut runner = Runner::new(
         "demo_app",
@@ -153,6 +154,7 @@ fn llm_agent_errors_when_tool_loop_exceeds_max_steps() {
         tools: vec![Box::new(WeatherTool)],
         max_steps: 1,
         include_contents: IncludeContents::Default,
+        callbacks: LlmAgentCallbacks::default(),
     });
     let mut runner = Runner::new(
         "demo_app",

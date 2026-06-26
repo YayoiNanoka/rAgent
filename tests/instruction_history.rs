@@ -6,7 +6,7 @@ use r_agent::{
     agent::{Agent, InvocationContext},
     content::{Content, Part, Role, ToolCall, ToolResponse},
     event::{Event, EventActions},
-    llm_agent::{IncludeContents, LlmAgent, LlmAgentConfig},
+    llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     model::{FakeModel, LlmResponse},
     session::Session,
 };
@@ -77,6 +77,7 @@ fn agent_with_prompt(
         tools: Vec::new(),
         max_steps: 1,
         include_contents,
+        callbacks: LlmAgentCallbacks::default(),
     })
 }
 

@@ -198,23 +198,23 @@
 
 ## v0.8 Callback 生命周期
 
-- [ ] 增加 agent callbacks：
-  - [ ] before agent
-  - [ ] after agent
-- [ ] 增加 model callbacks：
-  - [ ] before model
-  - [ ] after model
-  - [ ] on model error
-- [ ] 增加 tool callbacks：
-  - [ ] before tool
-  - [ ] after tool
-  - [ ] on tool error
-- [ ] 明确 callback 的短路规则。
-- [ ] callback 可以修改 request、response 或 tool result。
-- [ ] 写测试覆盖：
-  - [ ] before model 返回缓存 response 时跳过真实 model
-  - [ ] before tool 返回结果时跳过真实 tool
-  - [ ] after tool 可以替换 tool result
+- [x] 增加 agent callbacks：
+  - [x] before agent
+  - [x] after agent
+- [x] 增加 model callbacks：
+  - [x] before model
+  - [x] after model
+  - [x] on model error
+- [x] 增加 tool callbacks：
+  - [x] before tool
+  - [x] after tool
+  - [x] on tool error
+- [x] 明确 callback 的短路规则。
+- [x] callback 可以修改 request、response 或 tool result。
+- [x] 写测试覆盖：
+  - [x] before model 返回缓存 response 时跳过真实 model
+  - [x] before tool 返回结果时跳过真实 tool
+  - [x] after tool 可以替换 tool result
 
 ## v0.9 Tool Schema 与 FunctionTool
 

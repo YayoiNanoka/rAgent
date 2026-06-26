@@ -4,7 +4,7 @@ use r_agent::{
     agent::{Agent, InvocationContext},
     content::{Content, Part, Role},
     event::{Event, EventActions},
-    llm_agent::{IncludeContents, LlmAgent, LlmAgentConfig},
+    llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     model::{FakeModel, LlmRequest, LlmResponse, Model},
     runner::Runner,
     session::{InMemorySessionService, Session, SessionService},
@@ -77,6 +77,7 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
         tools: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
+        callbacks: LlmAgentCallbacks::default(),
     });
 
     let mut session = Session::new("demo_app", "user-1", "session-1");
@@ -128,6 +129,7 @@ fn runner_persists_llm_agent_response() {
         tools: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
+        callbacks: LlmAgentCallbacks::default(),
     });
     let mut runner = Runner::new(
         "demo_app",

@@ -266,10 +266,52 @@ pub struct LlmAgentConfig {
     pub tools: Vec<Box<dyn Tool>>,
     pub max_steps: usize,
     pub include_contents: IncludeContents,
+    pub callbacks: LlmAgentCallbacks,
 }
 ```
 
 `system_prompt` 是 agent 的稳定系统提示词。它会进入 `LlmRequest.system_prompt`，不会混入 `contents`。
+
+### LlmAgentCallbacks
+
+`LlmAgentCallbacks` 是 `LlmAgent` 生命周期扩展点，当前通过闭包保存：
+
+```rust
+pub struct LlmAgentCallbacks {
+    pub before_agent: Vec<BeforeAgentCallback>,
+    pub after_agent: Vec<AfterAgentCallback>,
+    pub before_model: Vec<BeforeModelCallback>,
+    pub after_model: Vec<AfterModelCallback>,
+    pub on_model_error: Vec<OnModelErrorCallback>,
+    pub before_tool: Vec<BeforeToolCallback>,
+    pub after_tool: Vec<AfterToolCallback>,
+    pub on_tool_error: Vec<OnToolErrorCallback>,
+}
+```
+
+callback 的插入点：
+
+```text
+before_agent
+  -> before_model
+  -> model.generate
+  -> after_model / on_model_error
+  -> before_tool
+  -> tool.run
+  -> after_tool / on_tool_error
+after_agent
+```
+
+短路规则：
+
+- `before_agent` 返回 content 时，跳过本次 agent 主流程，直接生成一个 agent event。
+- `before_model` 返回 `LlmResponse` 时，跳过真实模型调用。
+- `before_tool` 返回 JSON result 时，跳过真实工具调用。
+- `on_model_error` 返回 `LlmResponse` 时，恢复模型错误。
+- `on_tool_error` 返回 JSON result 时，恢复工具错误。
+- `after_model` 可以替换模型响应。
+- `after_tool` 可以替换工具结果。
+- `after_agent` 可以追加一个 agent event。
 
 ### IncludeContents
 
@@ -628,14 +670,18 @@ pub struct LlmAgentConfig {
 `LlmAgent` 实现 `Agent` trait。当前 `run` 流程：
 
 ```text
-1. 从 ctx.session_snapshot.events 取出每个 event.content
-2. 构造 LlmRequest
-3. 调用 model.generate(request)
-4. 把 LlmResponse 包装成 Event
-5. 返回单个 agent event
+1. 执行 before_agent callbacks
+2. 从 ctx.session_snapshot.events 构造 LlmRequest
+3. 执行 before_model callbacks
+4. 调用 model.generate(request)，或由 callback 短路返回 LlmResponse
+5. 执行 after_model / on_model_error callbacks
+6. 把 LlmResponse 包装成 model event
+7. 如果模型返回 tool call，则执行 before_tool / tool.run / after_tool / on_tool_error
+8. 把 tool result 包装成 tool response event，进入下一轮模型请求
+9. 没有 tool call 时执行 after_agent callbacks 并返回本轮 events
 ```
 
-当前 `LlmAgent` 只做一次模型调用，不处理 tool calling loop。
+`LlmAgent` 当前支持有限步数的 tool calling loop，通过 `max_steps` 防止无限循环。
 
 ## runner 模块
 

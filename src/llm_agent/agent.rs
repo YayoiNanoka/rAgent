@@ -8,12 +8,12 @@ use crate::{
     agent::{Agent, InvocationContext},
     content::{Content, Part, Role, ToolCall, ToolResponse},
     event::{Event, EventActions},
-    model::{LlmRequest, Model},
+    model::{LlmRequest, LlmResponse, Model},
     session::Session,
     tool::{Tool, ToolContext, ToolDeclaration},
 };
 
-use super::{IncludeContents, LlmAgentConfig};
+use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -25,6 +25,7 @@ pub struct LlmAgent {
     tools: Vec<Box<dyn Tool>>,
     max_steps: usize,
     include_contents: IncludeContents,
+    callbacks: LlmAgentCallbacks,
 }
 
 impl LlmAgent {
@@ -37,6 +38,7 @@ impl LlmAgent {
             tools: config.tools,
             max_steps: config.max_steps,
             include_contents: config.include_contents,
+            callbacks: config.callbacks,
         }
     }
 
@@ -94,6 +96,107 @@ impl LlmAgent {
             .find(|tool| tool.name() == name)
             .map(|tool| tool.as_ref())
     }
+
+    fn generate_with_callbacks(
+        &self,
+        ctx: &InvocationContext,
+        mut request: LlmRequest,
+    ) -> Result<LlmResponse> {
+        for callback in &self.callbacks.before_model {
+            if let Some(response) = callback(ctx, &mut request)? {
+                return Ok(response);
+            }
+        }
+
+        let mut response = match self.model.generate(request.clone()) {
+            Ok(response) => response,
+            Err(err) => {
+                for callback in &self.callbacks.on_model_error {
+                    if let Some(response) = callback(ctx, &request, &err)? {
+                        return Ok(response);
+                    }
+                }
+
+                return Err(err);
+            }
+        };
+
+        for callback in &self.callbacks.after_model {
+            if let Some(replacement) = callback(ctx, &request, &mut response)? {
+                response = replacement;
+            }
+        }
+
+        Ok(response)
+    }
+
+    fn run_tool_with_callbacks(
+        &self,
+        ctx: &InvocationContext,
+        session_snapshot: &Session,
+        tool: &dyn Tool,
+        tool_call: &ToolCall,
+    ) -> Result<(serde_json::Value, EventActions)> {
+        let mut tool_ctx = ToolContext {
+            invocation_id: ctx.invocation_id.clone(),
+            session_snapshot: session_snapshot.clone(),
+            actions: EventActions::default(),
+        };
+
+        for callback in &self.callbacks.before_tool {
+            if let Some(result) = callback(&mut tool_ctx, tool_call)? {
+                return Ok((result, tool_ctx.actions));
+            }
+        }
+
+        let mut result = match tool.run(&mut tool_ctx, tool_call.args.clone()) {
+            Ok(result) => result,
+            Err(err) => {
+                for callback in &self.callbacks.on_tool_error {
+                    if let Some(result) = callback(&mut tool_ctx, tool_call, &err)? {
+                        return Ok((result, tool_ctx.actions));
+                    }
+                }
+
+                return Err(err);
+            }
+        };
+
+        for callback in &self.callbacks.after_tool {
+            if let Some(replacement) = callback(&mut tool_ctx, tool_call, &mut result)? {
+                result = replacement;
+            }
+        }
+
+        Ok((result, tool_ctx.actions))
+    }
+
+    fn event_from_content(&self, ctx: &InvocationContext, content: Content) -> Event {
+        Event {
+            id: next_id("llm-event"),
+            invocation_id: ctx.invocation_id.clone(),
+            author: self.name.clone(),
+            timestamp: SystemTime::now(),
+            content: Some(content),
+            actions: EventActions::default(),
+            partial: false,
+        }
+    }
+
+    fn finish_with_after_agent(
+        &self,
+        ctx: &InvocationContext,
+        mut events: Vec<Event>,
+    ) -> Result<Vec<Event>> {
+        for callback in &self.callbacks.after_agent {
+            if let Some(content) = callback(ctx, &events)? {
+                events.push(self.event_from_content(ctx, content));
+                break;
+            }
+        }
+
+        Ok(events)
+    }
 }
 
 impl Agent for LlmAgent {
@@ -106,13 +209,19 @@ impl Agent for LlmAgent {
     }
 
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>> {
+        for callback in &self.callbacks.before_agent {
+            if let Some(content) = callback(&ctx)? {
+                return Ok(vec![self.event_from_content(&ctx, content)]);
+            }
+        }
+
         let max_steps = self.max_steps.max(1);
         let mut session_snapshot = ctx.session_snapshot.clone();
         let mut events = Vec::new();
 
         for _ in 0..max_steps {
             let request = self.build_request(&ctx, &session_snapshot)?;
-            let response = self.model.generate(request)?;
+            let response = self.generate_with_callbacks(&ctx, request)?;
             let model_event = Event {
                 id: next_id("llm-event"),
                 invocation_id: ctx.invocation_id.clone(),
@@ -128,20 +237,15 @@ impl Agent for LlmAgent {
             events.push(model_event);
 
             if tool_calls.is_empty() {
-                return Ok(events);
+                return self.finish_with_after_agent(&ctx, events);
             }
 
             for tool_call in tool_calls {
                 let tool = self
                     .tool_for_name(&tool_call.name)
                     .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
-                let mut tool_ctx = ToolContext {
-                    invocation_id: ctx.invocation_id.clone(),
-                    session_snapshot: session_snapshot.clone(),
-                    actions: EventActions::default(),
-                };
-                let result = tool.run(&mut tool_ctx, tool_call.args.clone())?;
-                let actions = tool_ctx.actions;
+                let (result, actions) =
+                    self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
                 let state_delta = actions.state_delta.clone();
                 let tool_event = Event {
                     id: next_id("tool-event"),
