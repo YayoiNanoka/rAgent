@@ -203,10 +203,13 @@ pub struct LlmResponse {
 pub trait Model {
     fn name(&self) -> &str;
     fn generate(&self, request: LlmRequest) -> Result<LlmResponse>;
+    fn generate_stream(&self, request: LlmRequest) -> LlmResponseStream<'_>;
 }
 ```
 
 `Model` 是底层 LLM 的运行接口。`LlmAgent` 只依赖这个 trait，不关心具体模型来自哪个 provider。
+
+`generate_stream` 是同步 iterator-like 响应流接口。默认实现会调用 `generate` 并返回单个 final response；真实 streaming model 可以覆盖它并返回多个 partial/final response。
 
 ### ModelConfig
 
@@ -214,7 +217,7 @@ pub trait Model {
 
 ### FakeModel
 
-`FakeModel` 是测试模型。它可以返回固定的 `LlmResponse`，也可以按顺序返回多轮响应，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求和 tool loop。
+`FakeModel` 是测试模型。它可以返回固定的 `LlmResponse`，也可以按顺序返回多轮响应，并记录收到过的 `LlmRequest`，用于测试 `LlmAgent` 是否正确构造模型请求和 tool loop。`FakeModel::new_stream` 用于测试 partial/final response stream。
 
 ### OpenAI-compatible adapter
 
@@ -809,10 +812,11 @@ pub trait Agent {
     fn description(&self) -> &str;
     fn sub_agents(&self) -> &[Box<dyn Agent>];
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
+    fn run_stream(&self, ctx: InvocationContext) -> EventStream<'_>;
 }
 ```
 
-当前 `run` 返回 `Vec<Event>`。后续支持 streaming 时，再考虑改成 stream 形式。
+`run_stream` 是同步 iterator-like 事件流接口，返回 `Iterator<Item = Result<Event>>`。`run` 是兼容 API，默认收集 `run_stream` 的结果并返回 `Vec<Event>`。
 
 `find_agent(root, name)` 会从 agent tree 中按名称递归查找 agent。`Runner` 使用它处理 agent transfer 和 session history 续跑。
 
@@ -850,9 +854,9 @@ pub struct LlmAgentConfig {
 1. 执行 plugin before_agent，然后执行 agent callbacks
 2. 从 ctx.session_snapshot.events 构造 LlmRequest
 3. 执行 plugin before_model，然后执行 model callbacks
-4. 调用 model.generate(request)，或由 callback 短路返回 LlmResponse
+4. 调用 model.generate_stream(request)，或由 callback 短路返回 LlmResponse
 5. 执行 model error / after model 的 plugin 和 callbacks
-6. 把 LlmResponse 包装成 model event
+6. 把每个 LlmResponse 包装成 model event
 7. 如果模型返回 tool call，则执行 plugin/tool callbacks 和 tool.run
 8. 把 tool result 包装成 tool response event，进入下一轮模型请求
 9. 如果 tool event 带有 `actions.transfer_to_agent`，立即返回本轮 events 交给 Runner 处理转交
@@ -860,6 +864,8 @@ pub struct LlmAgentConfig {
 ```
 
 `LlmAgent` 当前支持有限步数的 tool calling loop，通过 `max_steps` 防止无限循环。
+
+当模型返回 `partial = true` 的响应时，`LlmAgent` 会生成 partial event 并返回给调用方，但不会把它加入临时 session snapshot，也不会基于 partial event 触发 tool call。只有 final event 会进入后续 history / tool loop。
 
 当 `LlmAgentConfig.sub_agents` 非空时，`LlmAgent` 会自动暴露 `transfer_to_agent` tool。该 tool 的 input schema 会把可转交的子 agent 名称放入 `agent_name` 枚举。
 
@@ -896,8 +902,6 @@ max_iterations = 2, sub_agents = [agent_a, agent_b]
 ### ParallelAgent
 
 当前没有实现 `ParallelAgent`。现有核心 trait 仍是同步接口，暂不引入 async runtime 或线程并发要求。`Event.branch` 已预留给后续 parallel / workflow branch 隔离。
-
-## runner 模块
 
 ## plugin 模块
 
@@ -942,6 +946,8 @@ pub struct Runner<S: SessionService> {
 
 ### Runner::run
 
+当前 `Runner::run` 是非 streaming 兼容 API，内部会收集 `Runner::run_stream` 的结果。`Runner::run_stream` 返回同步 iterator-like `EventStream`。
+
 当前主流程：
 
 ```text
@@ -950,12 +956,23 @@ pub struct Runner<S: SessionService> {
 3. 执行 plugin on_user_message，允许修改用户输入
 4. 把用户输入包装成 user event，执行 plugin on_event 后写入 session
 5. 执行 plugin before_run，允许提前返回
-6. 根据 session history 选择当前要运行的 agent 并调用 agent.run(ctx)
+6. 根据 session history 选择当前要运行的 agent 并调用 agent.run_stream(ctx)
 7. agent 返回的 event 先执行 plugin on_event，再持久化非 partial event
 8. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
 9. 执行 plugin after_run，返回本轮 events
 ```
 
 `partial = true` 的 agent event 会返回给调用方，但不会写入 session history。
+
+### StreamingMode
+
+```rust
+pub enum StreamingMode {
+    None,
+    Sse,
+}
+```
+
+当前 `StreamingMode` 是运行配置的预留字段。内部事件流使用同步 iterator 实现，还没有引入 async runtime。后续 Server Runtime / SSE 会基于 `run_stream` 输出事件。
 
 session history 续跑规则当前很简单：Runner 倒序查看 session events，优先使用最近的 `transfer_to_agent` 目标；否则使用最近一个能在 agent tree 中找到的非 user event author；都找不到时回到 root agent。

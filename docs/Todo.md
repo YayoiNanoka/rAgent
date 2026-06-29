@@ -313,16 +313,16 @@
 
 ## v0.15 Streaming
 
-- [ ] 把 `Agent::run` 从返回 `Vec<Event>` 迁移或扩展为 stream。
-- [ ] 定义 streaming mode。
-- [ ] model adapter 支持 partial response。
-- [ ] partial event 不写入 session。
-- [ ] final event 写入 session。
-- [ ] 提供非 streaming 的兼容 API。
-- [ ] 写测试覆盖：
-  - [ ] partial event 被 yield
-  - [ ] partial event 不持久化
-  - [ ] final event 被持久化
+- [x] 把 `Agent::run` 从返回 `Vec<Event>` 迁移或扩展为 stream。
+- [x] 定义 streaming mode。
+- [x] model adapter 支持 partial response。
+- [x] partial event 不写入 session。
+- [x] final event 写入 session。
+- [x] 提供非 streaming 的兼容 API。
+- [x] 写测试覆盖：
+  - [x] partial event 被 yield
+  - [x] partial event 不持久化
+  - [x] final event 被持久化
 
 ## v0.16 Server Runtime
 

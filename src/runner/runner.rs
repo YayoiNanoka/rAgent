@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     Error, Result,
-    agent::{Agent, InvocationContext, find_agent},
+    agent::{Agent, EventStream, InvocationContext, event_stream_from_result, find_agent},
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::{Content, Role},
     event::{Event, EventActions},
@@ -14,6 +14,8 @@ use crate::{
     plugin::PluginManager,
     session::{Session, SessionService},
 };
+
+use super::RunConfig;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -119,6 +121,45 @@ impl<S: SessionService> Runner<S> {
     }
 
     pub fn run(
+        &mut self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+    ) -> Result<Vec<Event>> {
+        self.run_with_config(user_id, session_id, user_input, RunConfig::default())
+    }
+
+    pub fn run_with_config(
+        &mut self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+        config: RunConfig,
+    ) -> Result<Vec<Event>> {
+        self.run_stream_with_config(user_id, session_id, user_input, config)
+            .collect()
+    }
+
+    pub fn run_stream(
+        &mut self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+    ) -> EventStream<'static> {
+        self.run_stream_with_config(user_id, session_id, user_input, RunConfig::default())
+    }
+
+    pub fn run_stream_with_config(
+        &mut self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+        _config: RunConfig,
+    ) -> EventStream<'static> {
+        event_stream_from_result(self.run_events(user_id, session_id, user_input))
+    }
+
+    fn run_events(
         &mut self,
         user_id: &str,
         session_id: &str,

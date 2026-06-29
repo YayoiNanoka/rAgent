@@ -115,54 +115,61 @@ impl LlmAgent {
             .map(|tool| tool.as_ref())
     }
 
-    fn generate_with_callbacks(
+    fn generate_stream_with_callbacks(
         &self,
         ctx: &InvocationContext,
         mut request: LlmRequest,
-    ) -> Result<LlmResponse> {
+    ) -> Result<Vec<LlmResponse>> {
         if let Some(response) = ctx.plugin_manager.run_before_model(ctx, &mut request)? {
-            return Ok(response);
+            return Ok(vec![response]);
         }
 
         for callback in &self.callbacks.before_model {
             if let Some(response) = callback(ctx, &mut request)? {
-                return Ok(response);
+                return Ok(vec![response]);
             }
         }
 
-        let mut response = match self.model.generate(request.clone()) {
-            Ok(response) => response,
-            Err(err) => {
-                if let Some(response) =
-                    ctx.plugin_manager.run_on_model_error(ctx, &request, &err)?
-                {
-                    return Ok(response);
-                }
+        let mut responses = Vec::new();
+        for response in self.model.generate_stream(request.clone()) {
+            let mut response = match response {
+                Ok(response) => response,
+                Err(err) => {
+                    if let Some(response) =
+                        ctx.plugin_manager.run_on_model_error(ctx, &request, &err)?
+                    {
+                        response
+                    } else {
+                        let mut recovered = None;
+                        for callback in &self.callbacks.on_model_error {
+                            if let Some(response) = callback(ctx, &request, &err)? {
+                                recovered = Some(response);
+                                break;
+                            }
+                        }
 
-                for callback in &self.callbacks.on_model_error {
-                    if let Some(response) = callback(ctx, &request, &err)? {
-                        return Ok(response);
+                        recovered.ok_or(err)?
                     }
                 }
+            };
 
-                return Err(err);
+            for callback in &self.callbacks.after_model {
+                if let Some(replacement) = callback(ctx, &request, &mut response)? {
+                    response = replacement;
+                }
             }
-        };
 
-        for callback in &self.callbacks.after_model {
-            if let Some(replacement) = callback(ctx, &request, &mut response)? {
+            if let Some(replacement) =
+                ctx.plugin_manager
+                    .run_after_model(ctx, &request, &mut response)?
+            {
                 response = replacement;
             }
+
+            responses.push(response);
         }
 
-        if let Some(replacement) =
-            ctx.plugin_manager
-                .run_after_model(ctx, &request, &mut response)?
-        {
-            response = replacement;
-        }
-
-        Ok(response)
+        Ok(responses)
     }
 
     fn run_tool_with_callbacks(
@@ -292,58 +299,66 @@ impl Agent for LlmAgent {
 
         for _ in 0..max_steps {
             let request = self.build_request(&ctx, &session_snapshot)?;
-            let response = self.generate_with_callbacks(&ctx, request)?;
-            let model_event = Event {
-                id: next_id("llm-event"),
-                invocation_id: ctx.invocation_id.clone(),
-                branch: None,
-                author: self.name.clone(),
-                timestamp: SystemTime::now(),
-                content: response.content,
-                actions: EventActions::default(),
-                partial: response.partial,
-            };
+            let responses = self.generate_stream_with_callbacks(&ctx, request)?;
 
-            let tool_calls = tool_calls_from_event(&model_event);
-            session_snapshot.events.push(model_event.clone());
-            events.push(model_event);
-
-            if tool_calls.is_empty() {
-                return self.finish_with_after_agent(&ctx, events);
-            }
-
-            for tool_call in tool_calls {
-                let tool = self
-                    .tool_for_name(&tool_call.name)
-                    .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
-                let (result, actions) =
-                    self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
-                let state_delta = actions.state_delta.clone();
-                let tool_event = Event {
-                    id: next_id("tool-event"),
+            for response in responses {
+                let model_event = Event {
+                    id: next_id("llm-event"),
                     invocation_id: ctx.invocation_id.clone(),
                     branch: None,
-                    author: tool.name().to_string(),
+                    author: self.name.clone(),
                     timestamp: SystemTime::now(),
-                    content: Some(Content {
-                        role: Role::Tool,
-                        parts: vec![Part::ToolResponse(ToolResponse {
-                            call_id: tool_call.id,
-                            name: tool.name().to_string(),
-                            result,
-                        })],
-                    }),
-                    actions,
-                    partial: false,
+                    content: response.content,
+                    actions: EventActions::default(),
+                    partial: response.partial,
                 };
 
-                session_snapshot.state.extend(state_delta);
-                session_snapshot.events.push(tool_event.clone());
-                let should_transfer = tool_event.actions.transfer_to_agent.is_some();
-                events.push(tool_event);
+                events.push(model_event.clone());
 
-                if should_transfer {
-                    return Ok(events);
+                if model_event.partial {
+                    continue;
+                }
+
+                let tool_calls = tool_calls_from_event(&model_event);
+                session_snapshot.events.push(model_event);
+
+                if tool_calls.is_empty() {
+                    return self.finish_with_after_agent(&ctx, events);
+                }
+
+                for tool_call in tool_calls {
+                    let tool = self
+                        .tool_for_name(&tool_call.name)
+                        .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                    let (result, actions) =
+                        self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
+                    let state_delta = actions.state_delta.clone();
+                    let tool_event = Event {
+                        id: next_id("tool-event"),
+                        invocation_id: ctx.invocation_id.clone(),
+                        branch: None,
+                        author: tool.name().to_string(),
+                        timestamp: SystemTime::now(),
+                        content: Some(Content {
+                            role: Role::Tool,
+                            parts: vec![Part::ToolResponse(ToolResponse {
+                                call_id: tool_call.id,
+                                name: tool.name().to_string(),
+                                result,
+                            })],
+                        }),
+                        actions,
+                        partial: false,
+                    };
+
+                    session_snapshot.state.extend(state_delta);
+                    session_snapshot.events.push(tool_event.clone());
+                    let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                    events.push(tool_event);
+
+                    if should_transfer {
+                        return Ok(events);
+                    }
                 }
             }
         }

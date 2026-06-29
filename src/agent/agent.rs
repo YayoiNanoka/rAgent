@@ -1,6 +1,6 @@
 use crate::{Result, event::Event};
 
-use super::InvocationContext;
+use super::{EventStream, InvocationContext, event_stream_from_result};
 
 pub trait Agent {
     fn name(&self) -> &str;
@@ -12,6 +12,10 @@ pub trait Agent {
     }
 
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
+
+    fn run_stream(&self, ctx: InvocationContext) -> EventStream<'_> {
+        event_stream_from_result(self.run(ctx))
+    }
 }
 
 pub fn find_agent<'a>(agent: &'a dyn Agent, name: &str) -> Option<&'a dyn Agent> {
