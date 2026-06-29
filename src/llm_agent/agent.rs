@@ -120,6 +120,10 @@ impl LlmAgent {
         ctx: &InvocationContext,
         mut request: LlmRequest,
     ) -> Result<LlmResponse> {
+        if let Some(response) = ctx.plugin_manager.run_before_model(ctx, &mut request)? {
+            return Ok(response);
+        }
+
         for callback in &self.callbacks.before_model {
             if let Some(response) = callback(ctx, &mut request)? {
                 return Ok(response);
@@ -129,6 +133,12 @@ impl LlmAgent {
         let mut response = match self.model.generate(request.clone()) {
             Ok(response) => response,
             Err(err) => {
+                if let Some(response) =
+                    ctx.plugin_manager.run_on_model_error(ctx, &request, &err)?
+                {
+                    return Ok(response);
+                }
+
                 for callback in &self.callbacks.on_model_error {
                     if let Some(response) = callback(ctx, &request, &err)? {
                         return Ok(response);
@@ -143,6 +153,13 @@ impl LlmAgent {
             if let Some(replacement) = callback(ctx, &request, &mut response)? {
                 response = replacement;
             }
+        }
+
+        if let Some(replacement) =
+            ctx.plugin_manager
+                .run_after_model(ctx, &request, &mut response)?
+        {
+            response = replacement;
         }
 
         Ok(response)
@@ -163,6 +180,13 @@ impl LlmAgent {
             memory: ctx.memory.clone(),
         };
 
+        if let Some(result) = ctx
+            .plugin_manager
+            .run_before_tool(&mut tool_ctx, tool_call)?
+        {
+            return Ok((result, tool_ctx.actions));
+        }
+
         for callback in &self.callbacks.before_tool {
             if let Some(result) = callback(&mut tool_ctx, tool_call)? {
                 return Ok((result, tool_ctx.actions));
@@ -172,6 +196,13 @@ impl LlmAgent {
         let mut result = match tool.run(&mut tool_ctx, tool_call.args.clone()) {
             Ok(result) => result,
             Err(err) => {
+                if let Some(result) =
+                    ctx.plugin_manager
+                        .run_on_tool_error(&mut tool_ctx, tool_call, &err)?
+                {
+                    return Ok((result, tool_ctx.actions));
+                }
+
                 for callback in &self.callbacks.on_tool_error {
                     if let Some(result) = callback(&mut tool_ctx, tool_call, &err)? {
                         return Ok((result, tool_ctx.actions));
@@ -186,6 +217,13 @@ impl LlmAgent {
             if let Some(replacement) = callback(&mut tool_ctx, tool_call, &mut result)? {
                 result = replacement;
             }
+        }
+
+        if let Some(replacement) =
+            ctx.plugin_manager
+                .run_after_tool(&mut tool_ctx, tool_call, &mut result)?
+        {
+            result = replacement;
         }
 
         Ok((result, tool_ctx.actions))
@@ -216,6 +254,10 @@ impl LlmAgent {
             }
         }
 
+        if let Some(content) = ctx.plugin_manager.run_after_agent(ctx, &events)? {
+            events.push(self.event_from_content(ctx, content));
+        }
+
         Ok(events)
     }
 }
@@ -234,6 +276,10 @@ impl Agent for LlmAgent {
     }
 
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>> {
+        if let Some(content) = ctx.plugin_manager.run_before_agent(&ctx)? {
+            return Ok(vec![self.event_from_content(&ctx, content)]);
+        }
+
         for callback in &self.callbacks.before_agent {
             if let Some(content) = callback(&ctx)? {
                 return Ok(vec![self.event_from_content(&ctx, content)]);

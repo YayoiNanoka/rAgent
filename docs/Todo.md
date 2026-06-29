@@ -288,28 +288,28 @@
 
 ## v0.14 Plugin 系统
 
-- [ ] 定义 `Plugin` trait。
-- [ ] 实现 `PluginManager`。
-- [ ] 支持 run 级扩展点：
-  - [ ] on user message
-  - [ ] before run
-  - [ ] after run
-  - [ ] on event
-- [ ] 支持 agent 级扩展点：
-  - [ ] before agent
-  - [ ] after agent
-- [ ] 支持 model 级扩展点：
-  - [ ] before model
-  - [ ] after model
-  - [ ] on model error
-- [ ] 支持 tool 级扩展点：
-  - [ ] before tool
-  - [ ] after tool
-  - [ ] on tool error
-- [ ] 写测试覆盖：
-  - [ ] plugin 可以修改 user message
-  - [ ] plugin 可以提前结束 run
-  - [ ] plugin 可以修改 event
+- [x] 定义 `Plugin` trait。
+- [x] 实现 `PluginManager`。
+- [x] 支持 run 级扩展点：
+  - [x] on user message
+  - [x] before run
+  - [x] after run
+  - [x] on event
+- [x] 支持 agent 级扩展点：
+  - [x] before agent
+  - [x] after agent
+- [x] 支持 model 级扩展点：
+  - [x] before model
+  - [x] after model
+  - [x] on model error
+- [x] 支持 tool 级扩展点：
+  - [x] before tool
+  - [x] after tool
+  - [x] on tool error
+- [x] 写测试覆盖：
+  - [x] plugin 可以修改 user message
+  - [x] plugin 可以提前结束 run
+  - [x] plugin 可以修改 event
 
 ## v0.15 Streaming
 

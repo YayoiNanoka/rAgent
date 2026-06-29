@@ -6,6 +6,7 @@ pub mod event;
 pub mod llm_agent;
 pub mod memory;
 pub mod model;
+pub mod plugin;
 pub mod runner;
 pub mod session;
 pub mod tool;

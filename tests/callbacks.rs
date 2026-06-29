@@ -10,6 +10,7 @@ use r_agent::{
     llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     memory::MemoryFacade,
     model::{FakeModel, LlmRequest, LlmResponse, Model},
+    plugin::PluginManager,
     session::Session,
     tool::{Tool, ToolContext},
 };
@@ -43,6 +44,7 @@ fn context() -> InvocationContext {
         user_input: text_content(Role::User, "weather in Tokyo?"),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
+        plugin_manager: PluginManager::default(),
     }
 }
 

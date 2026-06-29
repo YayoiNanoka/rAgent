@@ -22,7 +22,7 @@ Content / Part
 - 功能小，但边界要能继续扩展。
 - 参考 Google ADK 的概念，不逐行翻译 Go 实现。
 - 内部数据结构优先保持 Rust idiomatic。
-- 暂时不引入 server、plugin、telemetry 等生产级复杂度。
+- 暂时不引入 server、telemetry 等生产级复杂度。
 - 每个版本都必须有测试证明核心行为。
 
 ## 当前模块结构
@@ -45,6 +45,7 @@ src/
   tool/
   agent/
   llm_agent/
+  plugin/
   runner/
 ```
 
@@ -60,6 +61,7 @@ src/
 - `runner`：一次用户输入的运行编排。
 - `llm_agent`：基于模型的最小 Agent 实现。
 - `tool`：可被模型调用的工具抽象和工具运行上下文。
+- `plugin`：全局插件接口和插件调度器。
 - `error`：基础错误类型和 `Result<T>` 别名。
 
 ## content 模块
@@ -793,10 +795,11 @@ pub struct InvocationContext {
     pub user_input: Content,
     pub artifacts: ArtifactFacade,
     pub memory: MemoryFacade,
+    pub plugin_manager: PluginManager,
 }
 ```
 
-`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。`artifacts` 是当前 session 绑定的 artifact facade，用于读取或保存运行产物。`memory` 是当前 app/user 绑定的长期记忆 facade，用于跨 session 搜索。
+`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。`artifacts` 是当前 session 绑定的 artifact facade，用于读取或保存运行产物。`memory` 是当前 app/user 绑定的长期记忆 facade，用于跨 session 搜索。`plugin_manager` 是当前运行链路的全局插件调度器。
 
 ### Agent
 
@@ -844,16 +847,16 @@ pub struct LlmAgentConfig {
 `LlmAgent` 实现 `Agent` trait。当前 `run` 流程：
 
 ```text
-1. 执行 before_agent callbacks
+1. 执行 plugin before_agent，然后执行 agent callbacks
 2. 从 ctx.session_snapshot.events 构造 LlmRequest
-3. 执行 before_model callbacks
+3. 执行 plugin before_model，然后执行 model callbacks
 4. 调用 model.generate(request)，或由 callback 短路返回 LlmResponse
-5. 执行 after_model / on_model_error callbacks
+5. 执行 model error / after model 的 plugin 和 callbacks
 6. 把 LlmResponse 包装成 model event
-7. 如果模型返回 tool call，则执行 before_tool / tool.run / after_tool / on_tool_error
+7. 如果模型返回 tool call，则执行 plugin/tool callbacks 和 tool.run
 8. 把 tool result 包装成 tool response event，进入下一轮模型请求
 9. 如果 tool event 带有 `actions.transfer_to_agent`，立即返回本轮 events 交给 Runner 处理转交
-10. 没有 tool call 时执行 after_agent callbacks 并返回本轮 events
+10. 没有 tool call 时执行 after_agent callbacks 和 plugin after_agent，并返回本轮 events
 ```
 
 `LlmAgent` 当前支持有限步数的 tool calling loop，通过 `max_steps` 防止无限循环。
@@ -896,6 +899,31 @@ max_iterations = 2, sub_agents = [agent_a, agent_b]
 
 ## runner 模块
 
+## plugin 模块
+
+`plugin` 模块提供全局中间件机制。它不替代 `LlmAgentCallbacks`，而是作为 Runner 持有的全局扩展点，覆盖 run、agent、model、tool 生命周期。
+
+### Plugin
+
+`Plugin` trait 为所有 hook 提供默认 no-op 实现。插件只需要实现自己关心的 hook。
+
+当前支持：
+
+```text
+run:   on_user_message / before_run / after_run / on_event
+agent: before_agent / after_agent
+model: before_model / after_model / on_model_error
+tool:  before_tool / after_tool / on_tool_error
+```
+
+其中 `before_*` 和 error hook 可以返回 `Some(...)` 来短路后续流程，例如跳过真实 model 调用或 tool 执行。`on_user_message` 和 `on_event` 通过可变引用直接修改输入或 event。
+
+### PluginManager
+
+`PluginManager` 按注册顺序执行插件 hook，并检查插件名称不能重复。它是可 clone 的轻量句柄，内部共享同一组插件，因此可以放入 `InvocationContext` 并传给 `LlmAgent`。
+
+## runner 模块
+
 `Runner` 负责一次用户输入的外层编排。
 
 ```rust
@@ -906,10 +934,11 @@ pub struct Runner<S: SessionService> {
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
     pub memory_service: Arc<dyn MemoryService>,
+    pub plugin_manager: PluginManager,
 }
 ```
 
-`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 和 `memory_service` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 和 `memory_service` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
 
 ### Runner::run
 
@@ -917,12 +946,14 @@ pub struct Runner<S: SessionService> {
 
 ```text
 1. 获取 session；如果不存在且 auto_create_session=true，则创建 session
-2. 把用户输入包装成 user event 并写入 session
-3. 根据 session history 选择当前要运行的 agent
-4. 创建带有 artifact / memory facade 的 InvocationContext 并调用 agent.run(ctx)
-5. 持久化 agent 返回的非 partial event
-6. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
-7. 返回本轮 user event 和所有 agent events
+2. 创建带有 artifact / memory / plugin manager 的 InvocationContext
+3. 执行 plugin on_user_message，允许修改用户输入
+4. 把用户输入包装成 user event，执行 plugin on_event 后写入 session
+5. 执行 plugin before_run，允许提前返回
+6. 根据 session history 选择当前要运行的 agent 并调用 agent.run(ctx)
+7. agent 返回的 event 先执行 plugin on_event，再持久化非 partial event
+8. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
+9. 执行 plugin after_run，返回本轮 events
 ```
 
 `partial = true` 的 agent event 会返回给调用方，但不会写入 session history。

@@ -11,6 +11,7 @@ use crate::{
     content::{Content, Role},
     event::{Event, EventActions},
     memory::{InMemoryMemoryService, MemoryFacade, MemoryService},
+    plugin::PluginManager,
     session::{Session, SessionService},
 };
 
@@ -23,6 +24,7 @@ pub struct Runner<S: SessionService> {
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
     pub memory_service: Arc<dyn MemoryService>,
+    pub plugin_manager: PluginManager,
 }
 
 impl<S: SessionService> Runner<S> {
@@ -39,6 +41,7 @@ impl<S: SessionService> Runner<S> {
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
             memory_service: Arc::new(InMemoryMemoryService::new()),
+            plugin_manager: PluginManager::default(),
         }
     }
 
@@ -56,6 +59,7 @@ impl<S: SessionService> Runner<S> {
             auto_create_session,
             artifact_service,
             memory_service: Arc::new(InMemoryMemoryService::new()),
+            plugin_manager: PluginManager::default(),
         }
     }
 
@@ -73,6 +77,25 @@ impl<S: SessionService> Runner<S> {
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
             memory_service,
+            plugin_manager: PluginManager::default(),
+        }
+    }
+
+    pub fn with_plugin_manager(
+        app_name: impl Into<String>,
+        root_agent: Box<dyn Agent>,
+        session_service: S,
+        auto_create_session: bool,
+        plugin_manager: PluginManager,
+    ) -> Self {
+        Self {
+            app_name: app_name.into(),
+            root_agent,
+            session_service,
+            auto_create_session,
+            artifact_service: Arc::new(InMemoryArtifactService::new()),
+            memory_service: Arc::new(InMemoryMemoryService::new()),
+            plugin_manager,
         }
     }
 
@@ -91,6 +114,7 @@ impl<S: SessionService> Runner<S> {
             auto_create_session,
             artifact_service,
             memory_service,
+            plugin_manager: PluginManager::default(),
         }
     }
 
@@ -98,7 +122,7 @@ impl<S: SessionService> Runner<S> {
         &mut self,
         user_id: &str,
         session_id: &str,
-        user_input: Content,
+        mut user_input: Content,
     ) -> Result<Vec<Event>> {
         if self
             .session_service
@@ -115,7 +139,24 @@ impl<S: SessionService> Runner<S> {
         }
 
         let invocation_id = next_id("invocation");
-        let user_event = Event {
+        let session_snapshot = self
+            .session_service
+            .get(&self.app_name, user_id, session_id)?;
+        let agent_name = self.agent_name_to_run(&session_snapshot);
+        let mut run_ctx = self.invocation_context(
+            user_id,
+            session_id,
+            &invocation_id,
+            session_snapshot,
+            &agent_name,
+            user_input.clone(),
+        );
+
+        self.plugin_manager
+            .run_on_user_message(&run_ctx, &mut user_input)?;
+        run_ctx.user_input = user_input.clone();
+
+        let mut user_event = Event {
             id: next_id("event"),
             invocation_id: invocation_id.clone(),
             branch: None,
@@ -129,6 +170,8 @@ impl<S: SessionService> Runner<S> {
             partial: false,
         };
 
+        self.plugin_manager
+            .run_on_event(&run_ctx, &mut user_event)?;
         self.session_service.append_event(
             &self.app_name,
             user_id,
@@ -140,42 +183,54 @@ impl<S: SessionService> Runner<S> {
             .session_service
             .get(&self.app_name, user_id, session_id)?;
         let mut agent_name = self.agent_name_to_run(&session_snapshot);
+        run_ctx = self.invocation_context(
+            user_id,
+            session_id,
+            &invocation_id,
+            session_snapshot,
+            &agent_name,
+            user_input.clone(),
+        );
         let mut agent_events = Vec::new();
+
+        if let Some(content) = self.plugin_manager.run_before_run(&run_ctx)? {
+            let mut early_event = self.event_from_content(&invocation_id, &agent_name, content);
+            self.plugin_manager
+                .run_on_event(&run_ctx, &mut early_event)?;
+            self.session_service.append_event(
+                &self.app_name,
+                user_id,
+                session_id,
+                early_event.clone(),
+            )?;
+
+            let events = vec![user_event, early_event];
+            self.plugin_manager.run_after_run(&run_ctx, &events)?;
+            return Ok(events);
+        }
 
         loop {
             let session_snapshot = self
                 .session_service
                 .get(&self.app_name, user_id, session_id)?;
+            let ctx = self.invocation_context(
+                user_id,
+                session_id,
+                &invocation_id,
+                session_snapshot,
+                &agent_name,
+                user_input.clone(),
+            );
             let next_events = {
                 let agent = find_agent(self.root_agent.as_ref(), &agent_name)
                     .ok_or_else(|| Error::msg(format!("agent not found: {agent_name}")))?;
-                let ctx = InvocationContext {
-                    app_name: self.app_name.clone(),
-                    user_id: user_id.to_string(),
-                    session_id: session_id.to_string(),
-                    invocation_id: invocation_id.clone(),
-                    session_snapshot,
-                    agent_name: agent.name().to_string(),
-                    user_input: user_input.clone(),
-                    artifacts: ArtifactFacade::new(
-                        self.app_name.clone(),
-                        user_id.to_string(),
-                        session_id.to_string(),
-                        Arc::clone(&self.artifact_service),
-                    ),
-                    memory: MemoryFacade::new(
-                        self.app_name.clone(),
-                        user_id.to_string(),
-                        Arc::clone(&self.memory_service),
-                    ),
-                };
 
-                agent.run(ctx)?
+                agent.run(ctx.clone())?
             };
 
-            let transfer_to_agent = last_transfer_target(&next_events);
-
-            for event in &next_events {
+            let mut processed_events = Vec::with_capacity(next_events.len());
+            for mut event in next_events {
+                self.plugin_manager.run_on_event(&ctx, &mut event)?;
                 if !event.partial {
                     self.session_service.append_event(
                         &self.app_name,
@@ -184,8 +239,10 @@ impl<S: SessionService> Runner<S> {
                         event.clone(),
                     )?;
                 }
+                processed_events.push(event);
             }
-            agent_events.extend(next_events);
+            let transfer_to_agent = last_transfer_target(&processed_events);
+            agent_events.extend(processed_events);
 
             let Some(next_agent_name) = transfer_to_agent else {
                 break;
@@ -201,7 +258,53 @@ impl<S: SessionService> Runner<S> {
         let mut events = Vec::with_capacity(agent_events.len() + 1);
         events.push(user_event);
         events.extend(agent_events);
+        self.plugin_manager.run_after_run(&run_ctx, &events)?;
         Ok(events)
+    }
+
+    fn invocation_context(
+        &self,
+        user_id: &str,
+        session_id: &str,
+        invocation_id: &str,
+        session_snapshot: Session,
+        agent_name: &str,
+        user_input: Content,
+    ) -> InvocationContext {
+        InvocationContext {
+            app_name: self.app_name.clone(),
+            user_id: user_id.to_string(),
+            session_id: session_id.to_string(),
+            invocation_id: invocation_id.to_string(),
+            session_snapshot,
+            agent_name: agent_name.to_string(),
+            user_input,
+            artifacts: ArtifactFacade::new(
+                self.app_name.clone(),
+                user_id.to_string(),
+                session_id.to_string(),
+                Arc::clone(&self.artifact_service),
+            ),
+            memory: MemoryFacade::new(
+                self.app_name.clone(),
+                user_id.to_string(),
+                Arc::clone(&self.memory_service),
+            ),
+            plugin_manager: self.plugin_manager.clone(),
+        }
+    }
+
+    fn event_from_content(&self, invocation_id: &str, author: &str, content: Content) -> Event {
+        Event {
+            id: next_id("plugin-event"),
+            invocation_id: invocation_id.to_string(),
+            branch: None,
+            author: author.to_string(),
+            timestamp: SystemTime::now(),
+            content: Some(content),
+            actions: EventActions::default(),
+            partial: false,
+        }
     }
 
     fn agent_name_to_run(&self, session: &Session) -> String {

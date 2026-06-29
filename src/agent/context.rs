@@ -1,4 +1,7 @@
-use crate::{artifact::ArtifactFacade, content::Content, memory::MemoryFacade, session::Session};
+use crate::{
+    artifact::ArtifactFacade, content::Content, memory::MemoryFacade, plugin::PluginManager,
+    session::Session,
+};
 
 #[derive(Debug, Clone)]
 pub struct InvocationContext {
@@ -11,6 +14,7 @@ pub struct InvocationContext {
     pub user_input: Content,
     pub artifacts: ArtifactFacade,
     pub memory: MemoryFacade,
+    pub plugin_manager: PluginManager,
 }
 
 impl InvocationContext {

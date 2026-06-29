@@ -8,6 +8,7 @@ use r_agent::{
     llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     memory::MemoryFacade,
     model::{FakeModel, LlmRequest, LlmResponse, Model},
+    plugin::PluginManager,
     runner::Runner,
     session::{InMemorySessionService, Session, SessionService},
 };
@@ -43,6 +44,7 @@ fn context_with_session(session_snapshot: Session) -> InvocationContext {
         user_input: text_content(Role::User, "latest question"),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
+        plugin_manager: PluginManager::default(),
     }
 }
 
