@@ -218,18 +218,18 @@
 
 ## v0.9 Tool Schema 与 FunctionTool
 
-- [ ] 为 tool 增加 JSON schema 表达。
-- [ ] 使用 `serde_json::Value` 作为第一版参数和返回值。
-- [ ] 实现 `FunctionTool` helper。
-- [ ] 支持从闭包创建 tool。
-- [ ] 支持静态 input schema。
-- [ ] 支持静态 output schema。
-- [ ] tool 参数校验失败时返回结构化错误。
-- [ ] tool 执行 panic 或错误时转换成 `Result`。
-- [ ] 写测试覆盖：
-  - [ ] 参数合法时执行成功
-  - [ ] 参数缺失时报错
-  - [ ] tool 返回基础值时包装成 JSON 对象
+- [x] 为 tool 增加 JSON schema 表达。
+- [x] 使用 `serde_json::Value` 作为第一版参数和返回值。
+- [x] 实现 `FunctionTool` helper。
+- [x] 支持从闭包创建 tool。
+- [x] 支持静态 input schema。
+- [x] 支持静态 output schema。
+- [x] tool 参数校验失败时返回结构化错误。
+- [x] tool 执行 panic 或错误时转换成 `Result`。
+- [x] 写测试覆盖：
+  - [x] 参数合法时执行成功
+  - [x] 参数缺失时报错
+  - [x] tool 返回基础值时包装成 JSON 对象
 
 ## v0.10 多 Agent 基础
 

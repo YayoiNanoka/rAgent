@@ -86,6 +86,7 @@ impl LlmAgent {
                 name: tool.name().to_string(),
                 description: tool.description().to_string(),
                 input_schema: tool.input_schema().cloned(),
+                output_schema: tool.output_schema().cloned(),
             })
             .collect()
     }

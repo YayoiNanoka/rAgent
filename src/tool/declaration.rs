@@ -5,4 +5,5 @@ pub struct ToolDeclaration {
     pub name: String,
     pub description: String,
     pub input_schema: Option<Value>,
+    pub output_schema: Option<Value>,
 }

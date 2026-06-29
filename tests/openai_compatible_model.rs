@@ -56,6 +56,7 @@ fn converts_internal_request_to_openai_compatible_json() {
                 },
                 "required": ["city"]
             })),
+            output_schema: None,
         }],
     };
 

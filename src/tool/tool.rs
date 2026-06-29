@@ -11,6 +11,10 @@ pub trait Tool {
 
     fn input_schema(&self) -> Option<&Value>;
 
+    fn output_schema(&self) -> Option<&Value> {
+        None
+    }
+
     fn is_long_running(&self) -> bool {
         false
     }

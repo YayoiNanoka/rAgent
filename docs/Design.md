@@ -365,6 +365,7 @@ pub trait Tool {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
     fn input_schema(&self) -> Option<&serde_json::Value>;
+    fn output_schema(&self) -> Option<&serde_json::Value>;
     fn is_long_running(&self) -> bool;
     fn run(&self, ctx: &mut ToolContext, args: serde_json::Value) -> Result<serde_json::Value>;
 }
@@ -384,9 +385,51 @@ pub struct ToolContext {
 
 `ToolContext` 是工具执行环境。工具可以读取当前 session 快照，也可以通过 `actions.state_delta` 写入状态变更。状态变更会随着 tool response event 持久化进 session。
 
+### FunctionTool
+
+`FunctionTool` 用闭包快速创建工具，避免每个简单工具都手写 struct 和 `impl Tool`。
+
+示例：
+
+```rust
+let tool = FunctionTool::new("get_weather", "Gets weather for a city.", |_, args| {
+    Ok(json!({
+        "forecast": "sunny",
+        "city": args["city"],
+    }))
+})
+.with_input_schema(json!({
+    "type": "object",
+    "required": ["city"]
+}))
+.with_output_schema(json!({
+    "type": "object",
+    "properties": {
+        "forecast": { "type": "string" }
+    }
+}));
+```
+
+当前 `FunctionTool` 使用 `serde_json::Value` 作为参数和返回值。执行时会：
+
+- 根据 input schema 做最小参数校验。
+- 把 handler panic 转换成 `Result::Err`。
+- 把非 object 返回值包装成 `{ "result": value }`。
+
+### Tool schema
+
+当前只实现最小 JSON schema 校验：
+
+```text
+type == "object" 时，参数必须是 object。
+required 中列出的字段必须存在。
+```
+
+这不是完整 JSON Schema 实现。完整类型校验、嵌套校验和输出校验放到后续版本。
+
 ### ToolDeclaration
 
-`ToolDeclaration` 是暴露给模型的工具声明，包含 name、description 和可选 input schema。
+`ToolDeclaration` 是暴露给模型的工具声明，包含 name、description、可选 input schema 和可选 output schema。
 
 ## event 模块
 
