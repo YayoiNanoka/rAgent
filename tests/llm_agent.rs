@@ -21,6 +21,7 @@ fn text_event(id: &str, invocation_id: &str, author: &str, role: Role, text: &st
     Event {
         id: id.to_string(),
         invocation_id: invocation_id.to_string(),
+        branch: None,
         author: author.to_string(),
         timestamp: UNIX_EPOCH,
         content: Some(text_content(role, text)),
@@ -75,6 +76,7 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
         system_prompt: "You are helpful.".to_string(),
         model: Box::new(model),
         tools: Vec::new(),
+        sub_agents: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
@@ -127,6 +129,7 @@ fn runner_persists_llm_agent_response() {
         system_prompt: "You are helpful.".to_string(),
         model: Box::new(FakeModel::new("fake-model", response.clone())),
         tools: Vec::new(),
+        sub_agents: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),

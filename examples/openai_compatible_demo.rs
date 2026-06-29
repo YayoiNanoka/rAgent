@@ -61,6 +61,7 @@ fn main() -> Result<()> {
         system_prompt: "Use tools when useful, then answer the user.".to_string(),
         model: Box::new(model),
         tools: vec![Box::new(GetTimeTool)],
+        sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),

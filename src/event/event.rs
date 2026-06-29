@@ -8,6 +8,7 @@ use super::{EventActions, EventKind};
 pub struct Event {
     pub id: String,
     pub invocation_id: String,
+    pub branch: Option<String>,
     pub author: String,
     pub timestamp: SystemTime,
     pub content: Option<Content>,

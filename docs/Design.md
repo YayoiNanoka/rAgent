@@ -264,6 +264,7 @@ pub struct LlmAgentConfig {
     pub system_prompt: String,
     pub model: Box<dyn Model>,
     pub tools: Vec<Box<dyn Tool>>,
+    pub sub_agents: Vec<Box<dyn Agent>>,
     pub max_steps: usize,
     pub include_contents: IncludeContents,
     pub callbacks: LlmAgentCallbacks,
@@ -427,6 +428,16 @@ required 中列出的字段必须存在。
 
 这不是完整 JSON Schema 实现。完整类型校验、嵌套校验和输出校验放到后续版本。
 
+### TransferToAgentTool
+
+`TransferToAgentTool` 是内置转交工具，工具名固定为 `transfer_to_agent`。它接收 `agent_name` 参数，执行时写入：
+
+```rust
+ctx.actions.transfer_to_agent = Some(agent_name)
+```
+
+这个 tool 不直接调用目标 agent。目标 agent 的查找和继续运行由 `Runner` 处理。
+
 ### ToolDeclaration
 
 `ToolDeclaration` 是暴露给模型的工具声明，包含 name、description、可选 input schema 和可选 output schema。
@@ -441,6 +452,7 @@ required 中列出的字段必须存在。
 pub struct Event {
     pub id: String,
     pub invocation_id: String,
+    pub branch: Option<String>,
     pub author: String,
     pub timestamp: SystemTime,
     pub content: Option<Content>,
@@ -453,6 +465,7 @@ pub struct Event {
 
 - `id`：事件 ID。
 - `invocation_id`：本次用户请求对应的一次 invocation ID。
+- `branch`：预留给 workflow / parallel agent 的分支标记，当前先不实现分支隔离。
 - `author`：事件作者，例如 `user`、agent 名称或 tool 名称。
 - `timestamp`：事件创建时间，当前使用 `std::time::SystemTime`。
 - `content`：事件携带的消息内容。
@@ -506,7 +519,7 @@ pub struct EventActions {
 字段含义：
 
 - `state_delta`：事件对 session state 的修改。v0.2 `append_event` 会合并它。
-- `transfer_to_agent`：预留给后续多 agent transfer。
+- `transfer_to_agent`：当前事件请求把控制权转交给目标 agent。
 - `skip_summarization`：表示这个 event 可以直接视为最终事件，不需要再交给模型总结。
 
 ### transfer_to_agent
@@ -520,6 +533,8 @@ root_agent -> weather_agent
 ```
 
 这个字段不是消息内容，而是运行控制指令，因此放在 `EventActions` 中。
+
+当前 `LlmAgent` 使用 `transfer_to_agent` tool 触发转交。模型先产生 tool call，tool 执行时写入 `ToolContext.actions.transfer_to_agent`，随后 `Runner` 根据 event action 找到目标 agent 并继续运行。
 
 ### skip_summarization
 
@@ -681,15 +696,18 @@ pub struct InvocationContext {
 pub trait Agent {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
+    fn sub_agents(&self) -> &[Box<dyn Agent>];
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
 }
 ```
 
 当前 `run` 返回 `Vec<Event>`。后续支持 streaming 时，再考虑改成 stream 形式。
 
+`find_agent(root, name)` 会从 agent tree 中按名称递归查找 agent。`Runner` 使用它处理 agent transfer 和 session history 续跑。
+
 ### CustomAgent
 
-`CustomAgent` 用闭包创建 Agent，主要用于测试、demo 和自定义逻辑。
+`CustomAgent` 用闭包创建 Agent，主要用于测试、demo 和自定义逻辑。它支持通过 `with_sub_agent` / `with_sub_agents` 挂载子 agent。
 
 ## llm_agent 模块
 
@@ -703,6 +721,11 @@ pub struct LlmAgentConfig {
     pub description: String,
     pub system_prompt: String,
     pub model: Box<dyn Model>,
+    pub tools: Vec<Box<dyn Tool>>,
+    pub sub_agents: Vec<Box<dyn Agent>>,
+    pub max_steps: usize,
+    pub include_contents: IncludeContents,
+    pub callbacks: LlmAgentCallbacks,
 }
 ```
 
@@ -721,10 +744,13 @@ pub struct LlmAgentConfig {
 6. 把 LlmResponse 包装成 model event
 7. 如果模型返回 tool call，则执行 before_tool / tool.run / after_tool / on_tool_error
 8. 把 tool result 包装成 tool response event，进入下一轮模型请求
-9. 没有 tool call 时执行 after_agent callbacks 并返回本轮 events
+9. 如果 tool event 带有 `actions.transfer_to_agent`，立即返回本轮 events 交给 Runner 处理转交
+10. 没有 tool call 时执行 after_agent callbacks 并返回本轮 events
 ```
 
 `LlmAgent` 当前支持有限步数的 tool calling loop，通过 `max_steps` 防止无限循环。
+
+当 `LlmAgentConfig.sub_agents` 非空时，`LlmAgent` 会自动暴露 `transfer_to_agent` tool。该 tool 的 input schema 会把可转交的子 agent 名称放入 `agent_name` 枚举。
 
 ## runner 模块
 
@@ -748,10 +774,13 @@ pub struct Runner<S: SessionService> {
 ```text
 1. 获取 session；如果不存在且 auto_create_session=true，则创建 session
 2. 把用户输入包装成 user event 并写入 session
-3. 重新读取 session，创建 InvocationContext
-4. 调用 root_agent.run(ctx)
+3. 根据 session history 选择当前要运行的 agent
+4. 创建 InvocationContext 并调用 agent.run(ctx)
 5. 持久化 agent 返回的非 partial event
-6. 返回本轮 user event 和 agent events
+6. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
+7. 返回本轮 user event 和所有 agent events
 ```
 
 `partial = true` 的 agent event 会返回给调用方，但不会写入 session history。
+
+session history 续跑规则当前很简单：Runner 倒序查看 session events，优先使用最近的 `transfer_to_agent` 目标；否则使用最近一个能在 agent tree 中找到的非 user event author；都找不到时回到 root agent。

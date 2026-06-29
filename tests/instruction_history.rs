@@ -22,6 +22,7 @@ fn event(id: &str, invocation_id: &str, author: &str, content: Content, partial:
     Event {
         id: id.to_string(),
         invocation_id: invocation_id.to_string(),
+        branch: None,
         author: author.to_string(),
         timestamp: UNIX_EPOCH,
         content: Some(content),
@@ -75,6 +76,7 @@ fn agent_with_prompt(
         system_prompt: system_prompt.to_string(),
         model: Box::new(model),
         tools: Vec::new(),
+        sub_agents: Vec::new(),
         max_steps: 1,
         include_contents,
         callbacks: LlmAgentCallbacks::default(),

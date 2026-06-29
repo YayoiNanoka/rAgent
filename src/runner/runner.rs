@@ -4,11 +4,11 @@ use std::{
 };
 
 use crate::{
-    Result,
-    agent::{Agent, InvocationContext},
+    Error, Result,
+    agent::{Agent, InvocationContext, find_agent},
     content::{Content, Role},
     event::{Event, EventActions},
-    session::SessionService,
+    session::{Session, SessionService},
 };
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -59,6 +59,7 @@ impl<S: SessionService> Runner<S> {
         let user_event = Event {
             id: next_id("event"),
             invocation_id: invocation_id.clone(),
+            branch: None,
             author: "user".to_string(),
             timestamp: SystemTime::now(),
             content: Some(Content {
@@ -79,26 +80,52 @@ impl<S: SessionService> Runner<S> {
         let session_snapshot = self
             .session_service
             .get(&self.app_name, user_id, session_id)?;
-        let ctx = InvocationContext {
-            app_name: self.app_name.clone(),
-            user_id: user_id.to_string(),
-            session_id: session_id.to_string(),
-            invocation_id,
-            session_snapshot,
-            agent_name: self.root_agent.name().to_string(),
-            user_input,
-        };
+        let mut agent_name = self.agent_name_to_run(&session_snapshot);
+        let mut agent_events = Vec::new();
 
-        let agent_events = self.root_agent.run(ctx)?;
-        for event in &agent_events {
-            if !event.partial {
-                self.session_service.append_event(
-                    &self.app_name,
-                    user_id,
-                    session_id,
-                    event.clone(),
-                )?;
+        loop {
+            let session_snapshot = self
+                .session_service
+                .get(&self.app_name, user_id, session_id)?;
+            let next_events = {
+                let agent = find_agent(self.root_agent.as_ref(), &agent_name)
+                    .ok_or_else(|| Error::msg(format!("agent not found: {agent_name}")))?;
+                let ctx = InvocationContext {
+                    app_name: self.app_name.clone(),
+                    user_id: user_id.to_string(),
+                    session_id: session_id.to_string(),
+                    invocation_id: invocation_id.clone(),
+                    session_snapshot,
+                    agent_name: agent.name().to_string(),
+                    user_input: user_input.clone(),
+                };
+
+                agent.run(ctx)?
+            };
+
+            let transfer_to_agent = last_transfer_target(&next_events);
+
+            for event in &next_events {
+                if !event.partial {
+                    self.session_service.append_event(
+                        &self.app_name,
+                        user_id,
+                        session_id,
+                        event.clone(),
+                    )?;
+                }
             }
+            agent_events.extend(next_events);
+
+            let Some(next_agent_name) = transfer_to_agent else {
+                break;
+            };
+
+            if find_agent(self.root_agent.as_ref(), &next_agent_name).is_none() {
+                return Err(Error::msg(format!("agent not found: {next_agent_name}")));
+            }
+
+            agent_name = next_agent_name;
         }
 
         let mut events = Vec::with_capacity(agent_events.len() + 1);
@@ -106,9 +133,34 @@ impl<S: SessionService> Runner<S> {
         events.extend(agent_events);
         Ok(events)
     }
+
+    fn agent_name_to_run(&self, session: &Session) -> String {
+        for event in session.events.iter().rev() {
+            if let Some(target) = &event.actions.transfer_to_agent {
+                if find_agent(self.root_agent.as_ref(), target).is_some() {
+                    return target.clone();
+                }
+            }
+
+            if event.author != "user"
+                && find_agent(self.root_agent.as_ref(), &event.author).is_some()
+            {
+                return event.author.clone();
+            }
+        }
+
+        self.root_agent.name().to_string()
+    }
 }
 
 fn next_id(prefix: &str) -> String {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     format!("{prefix}-{id}")
+}
+
+fn last_transfer_target(events: &[Event]) -> Option<String> {
+    events
+        .iter()
+        .rev()
+        .find_map(|event| event.actions.transfer_to_agent.clone())
 }

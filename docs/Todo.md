@@ -233,16 +233,16 @@
 
 ## v0.10 多 Agent 基础
 
-- [ ] `Agent` 支持 sub agents。
-- [ ] agent tree 中按名称查找 agent。
-- [ ] Runner 根据 session history 选择继续运行的 agent。
-- [ ] 预留 branch 字段。
-- [ ] 实现 agent transfer action。
-- [ ] LlmAgent 可以通过 action 转交给目标 agent。
-- [ ] 写测试覆盖：
-  - [ ] root agent 查找子 agent
-  - [ ] agent transfer 后目标 agent 继续运行
-  - [ ] session event author 正确
+- [x] `Agent` 支持 sub agents。
+- [x] agent tree 中按名称查找 agent。
+- [x] Runner 根据 session history 选择继续运行的 agent。
+- [x] 预留 branch 字段。
+- [x] 实现 agent transfer action。
+- [x] LlmAgent 可以通过 action 转交给目标 agent。
+- [x] 写测试覆盖：
+  - [x] root agent 查找子 agent
+  - [x] agent transfer 后目标 agent 继续运行
+  - [x] session event author 正确
 
 ## v0.11 Workflow Agents
 

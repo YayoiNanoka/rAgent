@@ -11,6 +11,7 @@ fn text_event(id: &str, author: &str, role: Role, text: &str) -> Event {
     Event {
         id: id.to_string(),
         invocation_id: "invocation-1".to_string(),
+        branch: None,
         author: author.to_string(),
         timestamp: UNIX_EPOCH,
         content: Some(Content {

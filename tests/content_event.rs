@@ -15,6 +15,7 @@ fn event_with_role_and_parts(role: Role, parts: Vec<Part>) -> Event {
     Event {
         id: "event-1".to_string(),
         invocation_id: "invocation-1".to_string(),
+        branch: None,
         author: "agent".to_string(),
         timestamp: UNIX_EPOCH,
         content: Some(Content { role, parts }),

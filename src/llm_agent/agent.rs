@@ -10,7 +10,7 @@ use crate::{
     event::{Event, EventActions},
     model::{LlmRequest, LlmResponse, Model},
     session::Session,
-    tool::{Tool, ToolContext, ToolDeclaration},
+    tool::{TRANSFER_TO_AGENT_TOOL_NAME, Tool, ToolContext, ToolDeclaration, TransferToAgentTool},
 };
 
 use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig};
@@ -23,6 +23,7 @@ pub struct LlmAgent {
     system_prompt: String,
     model: Box<dyn Model>,
     tools: Vec<Box<dyn Tool>>,
+    sub_agents: Vec<Box<dyn Agent>>,
     max_steps: usize,
     include_contents: IncludeContents,
     callbacks: LlmAgentCallbacks,
@@ -30,12 +31,28 @@ pub struct LlmAgent {
 
 impl LlmAgent {
     pub fn new(config: LlmAgentConfig) -> Self {
+        let mut tools = config.tools;
+        let transfer_targets = config
+            .sub_agents
+            .iter()
+            .map(|agent| agent.name().to_string())
+            .collect::<Vec<_>>();
+
+        if !transfer_targets.is_empty()
+            && !tools
+                .iter()
+                .any(|tool| tool.name() == TRANSFER_TO_AGENT_TOOL_NAME)
+        {
+            tools.push(Box::new(TransferToAgentTool::new(transfer_targets)));
+        }
+
         Self {
             name: config.name,
             description: config.description,
             system_prompt: config.system_prompt,
             model: config.model,
-            tools: config.tools,
+            tools,
+            sub_agents: config.sub_agents,
             max_steps: config.max_steps,
             include_contents: config.include_contents,
             callbacks: config.callbacks,
@@ -176,6 +193,7 @@ impl LlmAgent {
         Event {
             id: next_id("llm-event"),
             invocation_id: ctx.invocation_id.clone(),
+            branch: None,
             author: self.name.clone(),
             timestamp: SystemTime::now(),
             content: Some(content),
@@ -209,6 +227,10 @@ impl Agent for LlmAgent {
         &self.description
     }
 
+    fn sub_agents(&self) -> &[Box<dyn Agent>] {
+        &self.sub_agents
+    }
+
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>> {
         for callback in &self.callbacks.before_agent {
             if let Some(content) = callback(&ctx)? {
@@ -226,6 +248,7 @@ impl Agent for LlmAgent {
             let model_event = Event {
                 id: next_id("llm-event"),
                 invocation_id: ctx.invocation_id.clone(),
+                branch: None,
                 author: self.name.clone(),
                 timestamp: SystemTime::now(),
                 content: response.content,
@@ -251,6 +274,7 @@ impl Agent for LlmAgent {
                 let tool_event = Event {
                     id: next_id("tool-event"),
                     invocation_id: ctx.invocation_id.clone(),
+                    branch: None,
                     author: tool.name().to_string(),
                     timestamp: SystemTime::now(),
                     content: Some(Content {
@@ -267,7 +291,12 @@ impl Agent for LlmAgent {
 
                 session_snapshot.state.extend(state_delta);
                 session_snapshot.events.push(tool_event.clone());
+                let should_transfer = tool_event.actions.transfer_to_agent.is_some();
                 events.push(tool_event);
+
+                if should_transfer {
+                    return Ok(events);
+                }
             }
         }
 

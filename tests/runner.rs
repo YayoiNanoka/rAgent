@@ -19,6 +19,7 @@ fn model_event(invocation_id: &str, text: &str, partial: bool) -> Event {
     Event {
         id: format!("{invocation_id}-model"),
         invocation_id: invocation_id.to_string(),
+        branch: None,
         author: "echo_agent".to_string(),
         timestamp: UNIX_EPOCH,
         content: Some(text_content(Role::Model, text)),
