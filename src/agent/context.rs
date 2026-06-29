@@ -1,6 +1,6 @@
-use crate::{content::Content, session::Session};
+use crate::{artifact::ArtifactFacade, content::Content, session::Session};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct InvocationContext {
     pub app_name: String,
     pub user_id: String,
@@ -9,6 +9,7 @@ pub struct InvocationContext {
     pub session_snapshot: Session,
     pub agent_name: String,
     pub user_input: Content,
+    pub artifacts: ArtifactFacade,
 }
 
 impl InvocationContext {

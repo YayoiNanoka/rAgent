@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod artifact;
 pub mod content;
 pub mod error;
 pub mod event;

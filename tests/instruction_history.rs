@@ -4,6 +4,7 @@ use serde_json::json;
 
 use r_agent::{
     agent::{Agent, InvocationContext},
+    artifact::ArtifactFacade,
     content::{Content, Part, Role, ToolCall, ToolResponse},
     event::{Event, EventActions},
     llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
@@ -62,6 +63,7 @@ fn context_with_session(session_snapshot: Session, invocation_id: &str) -> Invoc
         session_snapshot,
         agent_name: "assistant".to_string(),
         user_input: text_content(Role::User, "current question"),
+        artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
     }
 }
 

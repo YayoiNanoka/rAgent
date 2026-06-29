@@ -1,8 +1,28 @@
-use crate::{event::EventActions, session::Session};
+use crate::{
+    Result, artifact::Artifact, artifact::ArtifactFacade, event::EventActions, session::Session,
+};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ToolContext {
     pub invocation_id: String,
     pub session_snapshot: Session,
     pub actions: EventActions,
+    pub artifacts: ArtifactFacade,
+}
+
+impl ToolContext {
+    pub fn save_artifact(&mut self, name: impl Into<String>, artifact: Artifact) -> Result<i64> {
+        let name = name.into();
+        let response = self.artifacts.save(name.clone(), artifact)?;
+        self.actions.artifact_delta.insert(name, response.version);
+        Ok(response.version)
+    }
+
+    pub fn load_artifact(&self, name: impl Into<String>) -> Result<Artifact> {
+        Ok(self.artifacts.load(name)?.artifact)
+    }
+
+    pub fn load_artifact_version(&self, name: impl Into<String>, version: i64) -> Result<Artifact> {
+        Ok(self.artifacts.load_version(name, version)?.artifact)
+    }
 }

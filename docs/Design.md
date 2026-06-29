@@ -22,7 +22,7 @@ Content / Part
 - 功能小，但边界要能继续扩展。
 - 参考 Google ADK 的概念，不逐行翻译 Go 实现。
 - 内部数据结构优先保持 Rust idiomatic。
-- 暂时不引入 server、plugin、artifact、memory、telemetry 等生产级复杂度。
+- 暂时不引入 server、plugin、memory、telemetry 等生产级复杂度。
 - 每个版本都必须有测试证明核心行为。
 
 ## 当前模块结构
@@ -40,6 +40,7 @@ src/
   event/
   model/
   session/
+  artifact/
   tool/
   agent/
   llm_agent/
@@ -52,6 +53,7 @@ src/
 - `model`：LLM 请求和响应边界。
 - `event`：ADK 内部事件模型。
 - `session`：会话、状态和内存会话存储。
+- `artifact`：运行产物存储抽象、内存实现和 context facade。
 - `agent`：Agent 抽象、调用上下文和自定义 Agent。
 - `runner`：一次用户输入的运行编排。
 - `llm_agent`：基于模型的最小 Agent 实现。
@@ -355,6 +357,56 @@ Tool ToolResponse
 
 如果 state value 是 JSON string，则注入字符串本身；其他 JSON 值使用 JSON 文本表示。
 
+## artifact 模块
+
+`artifact` 模块保存 agent / tool 产生的大块运行产物，例如文件、图片、二进制数据或较大的文本。`Event` 只记录 artifact 的名称和版本，不直接保存大块数据。
+
+### Artifact
+
+```rust
+pub struct Artifact {
+    pub mime_type: String,
+    pub data: Vec<u8>,
+}
+```
+
+当前 `Artifact` 是独立类型，后续可以和 `content::Part` 增加互转或合并。第一版用 `mime_type + bytes` 表示文本和二进制内容。
+
+### ArtifactService
+
+```rust
+pub trait ArtifactService: Send + Sync {
+    fn save(&self, request: SaveArtifactRequest) -> Result<SaveArtifactResponse>;
+    fn load(&self, request: LoadArtifactRequest) -> Result<LoadArtifactResponse>;
+    fn list(&self, request: ListArtifactsRequest) -> Result<ListArtifactsResponse>;
+    fn load_version(&self, request: LoadArtifactRequest, version: i64) -> Result<LoadArtifactResponse>;
+}
+```
+
+API 使用 Request / Response struct，方便后续增加 metadata、namespace、canonical uri 等字段。
+
+### InMemoryArtifactService
+
+`InMemoryArtifactService` 是第一版内存实现，按以下维度定位 artifact：
+
+```text
+app_name + user_id + session_id + name + version
+```
+
+同名 artifact 每次保存会产生新版本。`load` 默认读取最新版本，`load_version` 读取指定版本。
+
+### ArtifactFacade
+
+`ArtifactFacade` 绑定当前 invocation 的 app、user、session 和底层 service。`InvocationContext` 和 `ToolContext` 都通过 facade 访问 artifact。
+
+`ToolContext::save_artifact` 会在保存成功后自动写入：
+
+```rust
+ctx.actions.artifact_delta["report.md"] = version;
+```
+
+这与 Google ADK 的 tracked artifact 思路一致：真实数据进入 artifact service，event actions 只记录本次保存了哪个 artifact 版本。
+
 ## tool 模块
 
 `tool` 模块描述“模型可以调用什么能力”。当前先实现最小可执行工具，不实现完整 Toolset、权限和确认系统。
@@ -381,10 +433,13 @@ pub struct ToolContext {
     pub invocation_id: String,
     pub session_snapshot: Session,
     pub actions: EventActions,
+    pub artifacts: ArtifactFacade,
 }
 ```
 
 `ToolContext` 是工具执行环境。工具可以读取当前 session 快照，也可以通过 `actions.state_delta` 写入状态变更。状态变更会随着 tool response event 持久化进 session。
+
+工具也可以通过 `save_artifact` 保存运行产物。保存成功后，`ToolContext` 会自动把 artifact 版本记录到 `actions.artifact_delta`。
 
 ### FunctionTool
 
@@ -685,10 +740,11 @@ pub struct InvocationContext {
     pub session_snapshot: Session,
     pub agent_name: String,
     pub user_input: Content,
+    pub artifacts: ArtifactFacade,
 }
 ```
 
-`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。
+`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。`artifacts` 是当前 session 绑定的 artifact facade，用于读取或保存运行产物。
 
 ### Agent
 
@@ -796,10 +852,11 @@ pub struct Runner<S: SessionService> {
     pub root_agent: Box<dyn Agent>,
     pub session_service: S,
     pub auto_create_session: bool,
+    pub artifact_service: Arc<dyn ArtifactService>,
 }
 ```
 
-`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 使用 trait object，和 Google ADK 中 Runner 持有 `artifact.Service` 的设计更接近。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
 
 ### Runner::run
 
@@ -809,7 +866,7 @@ pub struct Runner<S: SessionService> {
 1. 获取 session；如果不存在且 auto_create_session=true，则创建 session
 2. 把用户输入包装成 user event 并写入 session
 3. 根据 session history 选择当前要运行的 agent
-4. 创建 InvocationContext 并调用 agent.run(ctx)
+4. 创建带有 artifact facade 的 InvocationContext 并调用 agent.run(ctx)
 5. 持久化 agent 返回的非 partial event
 6. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
 7. 返回本轮 user event 和所有 agent events

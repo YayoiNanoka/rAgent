@@ -159,6 +159,7 @@ impl LlmAgent {
             invocation_id: ctx.invocation_id.clone(),
             session_snapshot: session_snapshot.clone(),
             actions: EventActions::default(),
+            artifacts: ctx.artifacts.clone(),
         };
 
         for callback in &self.callbacks.before_tool {

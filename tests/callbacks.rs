@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use r_agent::{
     Error, Result,
     agent::{Agent, InvocationContext},
+    artifact::ArtifactFacade,
     content::{Content, Part, Role, ToolCall, ToolResponse},
     llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
     model::{FakeModel, LlmRequest, LlmResponse, Model},
@@ -39,6 +40,7 @@ fn context() -> InvocationContext {
         session_snapshot: Session::new("demo_app", "user-1", "session-1"),
         agent_name: "assistant".to_string(),
         user_input: text_content(Role::User, "weather in Tokyo?"),
+        artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
     }
 }
 

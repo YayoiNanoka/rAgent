@@ -1,4 +1,5 @@
 use std::{
+    sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
     time::SystemTime,
 };
@@ -6,6 +7,7 @@ use std::{
 use crate::{
     Error, Result,
     agent::{Agent, InvocationContext, find_agent},
+    artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::{Content, Role},
     event::{Event, EventActions},
     session::{Session, SessionService},
@@ -18,6 +20,7 @@ pub struct Runner<S: SessionService> {
     pub root_agent: Box<dyn Agent>,
     pub session_service: S,
     pub auto_create_session: bool,
+    pub artifact_service: Arc<dyn ArtifactService>,
 }
 
 impl<S: SessionService> Runner<S> {
@@ -32,6 +35,23 @@ impl<S: SessionService> Runner<S> {
             root_agent,
             session_service,
             auto_create_session,
+            artifact_service: Arc::new(InMemoryArtifactService::new()),
+        }
+    }
+
+    pub fn with_artifact_service(
+        app_name: impl Into<String>,
+        root_agent: Box<dyn Agent>,
+        session_service: S,
+        auto_create_session: bool,
+        artifact_service: Arc<dyn ArtifactService>,
+    ) -> Self {
+        Self {
+            app_name: app_name.into(),
+            root_agent,
+            session_service,
+            auto_create_session,
+            artifact_service,
         }
     }
 
@@ -98,6 +118,12 @@ impl<S: SessionService> Runner<S> {
                     session_snapshot,
                     agent_name: agent.name().to_string(),
                     user_input: user_input.clone(),
+                    artifacts: ArtifactFacade::new(
+                        self.app_name.clone(),
+                        user_id.to_string(),
+                        session_id.to_string(),
+                        Arc::clone(&self.artifact_service),
+                    ),
                 };
 
                 agent.run(ctx)?

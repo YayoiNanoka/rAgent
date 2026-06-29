@@ -259,19 +259,19 @@
 
 ## v0.12 Artifact
 
-- [ ] 定义 `ArtifactService` trait：
-  - [ ] save
-  - [ ] load
-  - [ ] list
-  - [ ] load version
-- [ ] 实现 `InMemoryArtifactService`。
-- [ ] 在 `InvocationContext` / `ToolContext` 中暴露 artifact facade。
-- [ ] `EventActions` 记录 artifact delta。
-- [ ] 支持把大块 inline data 存为 artifact。
-- [ ] 写测试覆盖：
-  - [ ] 保存 artifact
-  - [ ] 加载最新版本
-  - [ ] artifact delta 写入 event
+- [x] 定义 `ArtifactService` trait：
+  - [x] save
+  - [x] load
+  - [x] list
+  - [x] load version
+- [x] 实现 `InMemoryArtifactService`。
+- [x] 在 `InvocationContext` / `ToolContext` 中暴露 artifact facade。
+- [x] `EventActions` 记录 artifact delta。
+- [x] 支持把大块 inline data 存为 artifact。
+- [x] 写测试覆盖：
+  - [x] 保存 artifact
+  - [x] 加载最新版本
+  - [x] artifact delta 写入 event
 
 ## v0.13 Memory
 
