@@ -10,3 +10,11 @@ pub struct InvocationContext {
     pub agent_name: String,
     pub user_input: Content,
 }
+
+impl InvocationContext {
+    pub fn for_agent(&self, agent_name: impl Into<String>) -> Self {
+        let mut ctx = self.clone();
+        ctx.agent_name = agent_name.into();
+        ctx
+    }
+}

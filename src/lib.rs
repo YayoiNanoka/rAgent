@@ -7,5 +7,6 @@ pub mod model;
 pub mod runner;
 pub mod session;
 pub mod tool;
+pub mod workflow;
 
 pub use error::{Error, Result};

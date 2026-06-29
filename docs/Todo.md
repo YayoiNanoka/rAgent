@@ -246,17 +246,16 @@
 
 ## v0.11 Workflow Agents
 
-- [ ] 实现 `SequentialAgent`。
-- [ ] 实现 `LoopAgent`。
-- [ ] 实现 `ParallelAgent` 的最小版本。
-- [ ] 明确 workflow agent 与 llm tool loop 的区别。
-- [ ] sequential agent 按顺序运行子 agent。
-- [ ] loop agent 支持 max iterations。
-- [ ] parallel agent 第一版可以先用 async task，后续再完善 branch 隔离。
-- [ ] 写测试覆盖：
-  - [ ] sequential 顺序稳定
-  - [ ] loop 达到条件后停止
-  - [ ] parallel 汇总多个子 agent event
+- [x] 实现 `SequentialAgent`。
+- [x] 实现 `LoopAgent`。
+- [x] 明确 workflow agent 与 llm tool loop 的区别。
+- [x] sequential agent 按顺序运行子 agent。
+- [x] loop agent 支持 max iterations。
+- [x] 写测试覆盖：
+  - [x] sequential 顺序稳定
+  - [x] loop 达到 max iterations 后停止
+  - [x] sequential 中后续 agent 可以看到前序 agent 产生的临时 history
+- [ ] `ParallelAgent` 延后实现；当前同步 trait 下不引入 async/runtime。
 
 ## v0.12 Artifact
 

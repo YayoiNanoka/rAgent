@@ -752,6 +752,40 @@ pub struct LlmAgentConfig {
 
 当 `LlmAgentConfig.sub_agents` 非空时，`LlmAgent` 会自动暴露 `transfer_to_agent` tool。该 tool 的 input schema 会把可转交的子 agent 名称放入 `agent_name` 枚举。
 
+## workflow 模块
+
+`workflow` 模块提供程序驱动的 agent 编排。它和 `LlmAgent` 的 tool loop 不同：
+
+```text
+LlmAgent tool loop 由模型决定是否调用工具、调用哪个工具、何时结束。
+Workflow agent 由代码结构决定子 agent 的执行顺序和次数。
+```
+
+### SequentialAgent
+
+`SequentialAgent` 按顺序运行所有 sub agents：
+
+```text
+agent_a -> agent_b -> agent_c
+```
+
+每个子 agent 运行后，它产生的非 partial events 会追加到临时 `session_snapshot`，因此后续子 agent 可以看到前序子 agent 的输出。真正的持久化仍由 `Runner` 负责。
+
+### LoopAgent
+
+`LoopAgent` 在 `max_iterations` 次循环内重复运行 sub agents：
+
+```text
+max_iterations = 2, sub_agents = [agent_a, agent_b]
+运行顺序: agent_a -> agent_b -> agent_a -> agent_b
+```
+
+当前只支持固定最大迭代次数，不实现模型驱动停止条件。若某轮子 agent 产生 `actions.transfer_to_agent`，loop 会停止并把事件交还给 `Runner` 处理转交。
+
+### ParallelAgent
+
+当前没有实现 `ParallelAgent`。现有核心 trait 仍是同步接口，暂不引入 async runtime 或线程并发要求。`Event.branch` 已预留给后续 parallel / workflow branch 隔离。
+
 ## runner 模块
 
 `Runner` 负责一次用户输入的外层编排。
