@@ -22,7 +22,7 @@ Content / Part
 - 功能小，但边界要能继续扩展。
 - 参考 Google ADK 的概念，不逐行翻译 Go 实现。
 - 内部数据结构优先保持 Rust idiomatic。
-- 暂时不引入 server、plugin、memory、telemetry 等生产级复杂度。
+- 暂时不引入 server、plugin、telemetry 等生产级复杂度。
 - 每个版本都必须有测试证明核心行为。
 
 ## 当前模块结构
@@ -41,6 +41,7 @@ src/
   model/
   session/
   artifact/
+  memory/
   tool/
   agent/
   llm_agent/
@@ -54,6 +55,7 @@ src/
 - `event`：ADK 内部事件模型。
 - `session`：会话、状态和内存会话存储。
 - `artifact`：运行产物存储抽象、内存实现和 context facade。
+- `memory`：长期记忆存储抽象、内存实现和读取工具。
 - `agent`：Agent 抽象、调用上下文和自定义 Agent。
 - `runner`：一次用户输入的运行编排。
 - `llm_agent`：基于模型的最小 Agent 实现。
@@ -407,6 +409,52 @@ ctx.actions.artifact_delta["report.md"] = version;
 
 这与 Google ADK 的 tracked artifact 思路一致：真实数据进入 artifact service，event actions 只记录本次保存了哪个 artifact 版本。
 
+## memory 模块
+
+`memory` 模块保存跨 session 的长期记忆。它和 `SessionService` 不同：session 是当前会话历史，memory 是按 `app_name + user_id` 作用域检索的历史信息。
+
+### MemoryEntry
+
+```rust
+pub struct MemoryEntry {
+    pub id: String,
+    pub author: String,
+    pub content: Content,
+    pub timestamp: SystemTime,
+}
+```
+
+第一版 memory entry 直接保存 event 中的文本内容、作者和时间。后续可以继续扩展 metadata、score、source session id 等字段。
+
+### MemoryService
+
+```rust
+pub trait MemoryService: Send + Sync {
+    fn add_session_to_memory(&self, session: Session) -> Result<()>;
+    fn search_memory(&self, request: SearchMemoryRequest) -> Result<SearchMemoryResponse>;
+}
+```
+
+`add_session_to_memory` 把一个 session 的非 partial 文本 event 摄入长期记忆。`search_memory` 按 query 检索当前 app 和 user 范围内的记忆。
+
+### InMemoryMemoryService
+
+`InMemoryMemoryService` 是第一版内存实现，内部按以下维度保存：
+
+```text
+app_name + user_id -> memory entries
+```
+
+当前搜索实现是简单关键词匹配，不是 embedding / vector search。它用于验证 ADK 内部边界，不作为生产级检索方案。
+
+### MemoryFacade
+
+`MemoryFacade` 绑定当前 invocation 的 app、user 和底层 service。`InvocationContext` 和 `ToolContext` 都通过 facade 搜索 memory。
+
+### LoadMemoryTool
+
+`LoadMemoryTool` 是内置工具，工具名为 `load_memory`。模型可以通过 tool call 传入 `query`，tool 再调用 `ToolContext::search_memory` 返回匹配的 memories。
+
 ## tool 模块
 
 `tool` 模块描述“模型可以调用什么能力”。当前先实现最小可执行工具，不实现完整 Toolset、权限和确认系统。
@@ -434,12 +482,15 @@ pub struct ToolContext {
     pub session_snapshot: Session,
     pub actions: EventActions,
     pub artifacts: ArtifactFacade,
+    pub memory: MemoryFacade,
 }
 ```
 
 `ToolContext` 是工具执行环境。工具可以读取当前 session 快照，也可以通过 `actions.state_delta` 写入状态变更。状态变更会随着 tool response event 持久化进 session。
 
 工具也可以通过 `save_artifact` 保存运行产物。保存成功后，`ToolContext` 会自动把 artifact 版本记录到 `actions.artifact_delta`。
+
+工具可以通过 `search_memory` 搜索当前 app/user 范围内的长期记忆。`LoadMemoryTool` 就是基于这个能力实现的内置工具。
 
 ### FunctionTool
 
@@ -741,10 +792,11 @@ pub struct InvocationContext {
     pub agent_name: String,
     pub user_input: Content,
     pub artifacts: ArtifactFacade,
+    pub memory: MemoryFacade,
 }
 ```
 
-`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。`artifacts` 是当前 session 绑定的 artifact facade，用于读取或保存运行产物。
+`session_snapshot` 是当前 invocation 创建时的 session 快照，不是长期持有的 session 存储本体。`artifacts` 是当前 session 绑定的 artifact facade，用于读取或保存运行产物。`memory` 是当前 app/user 绑定的长期记忆 facade，用于跨 session 搜索。
 
 ### Agent
 
@@ -853,10 +905,11 @@ pub struct Runner<S: SessionService> {
     pub session_service: S,
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
+    pub memory_service: Arc<dyn MemoryService>,
 }
 ```
 
-`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 使用 trait object，和 Google ADK 中 Runner 持有 `artifact.Service` 的设计更接近。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 和 `memory_service` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
 
 ### Runner::run
 
@@ -866,7 +919,7 @@ pub struct Runner<S: SessionService> {
 1. 获取 session；如果不存在且 auto_create_session=true，则创建 session
 2. 把用户输入包装成 user event 并写入 session
 3. 根据 session history 选择当前要运行的 agent
-4. 创建带有 artifact facade 的 InvocationContext 并调用 agent.run(ctx)
+4. 创建带有 artifact / memory facade 的 InvocationContext 并调用 agent.run(ctx)
 5. 持久化 agent 返回的非 partial event
 6. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
 7. 返回本轮 user event 和所有 agent events

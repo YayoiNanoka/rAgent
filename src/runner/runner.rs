@@ -10,6 +10,7 @@ use crate::{
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::{Content, Role},
     event::{Event, EventActions},
+    memory::{InMemoryMemoryService, MemoryFacade, MemoryService},
     session::{Session, SessionService},
 };
 
@@ -21,6 +22,7 @@ pub struct Runner<S: SessionService> {
     pub session_service: S,
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
+    pub memory_service: Arc<dyn MemoryService>,
 }
 
 impl<S: SessionService> Runner<S> {
@@ -36,6 +38,7 @@ impl<S: SessionService> Runner<S> {
             session_service,
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
+            memory_service: Arc::new(InMemoryMemoryService::new()),
         }
     }
 
@@ -52,6 +55,42 @@ impl<S: SessionService> Runner<S> {
             session_service,
             auto_create_session,
             artifact_service,
+            memory_service: Arc::new(InMemoryMemoryService::new()),
+        }
+    }
+
+    pub fn with_memory_service(
+        app_name: impl Into<String>,
+        root_agent: Box<dyn Agent>,
+        session_service: S,
+        auto_create_session: bool,
+        memory_service: Arc<dyn MemoryService>,
+    ) -> Self {
+        Self {
+            app_name: app_name.into(),
+            root_agent,
+            session_service,
+            auto_create_session,
+            artifact_service: Arc::new(InMemoryArtifactService::new()),
+            memory_service,
+        }
+    }
+
+    pub fn with_services(
+        app_name: impl Into<String>,
+        root_agent: Box<dyn Agent>,
+        session_service: S,
+        auto_create_session: bool,
+        artifact_service: Arc<dyn ArtifactService>,
+        memory_service: Arc<dyn MemoryService>,
+    ) -> Self {
+        Self {
+            app_name: app_name.into(),
+            root_agent,
+            session_service,
+            auto_create_session,
+            artifact_service,
+            memory_service,
         }
     }
 
@@ -123,6 +162,11 @@ impl<S: SessionService> Runner<S> {
                         user_id.to_string(),
                         session_id.to_string(),
                         Arc::clone(&self.artifact_service),
+                    ),
+                    memory: MemoryFacade::new(
+                        self.app_name.clone(),
+                        user_id.to_string(),
+                        Arc::clone(&self.memory_service),
                     ),
                 };
 

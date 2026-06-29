@@ -1,5 +1,9 @@
 use crate::{
-    Result, artifact::Artifact, artifact::ArtifactFacade, event::EventActions, session::Session,
+    Result,
+    artifact::{Artifact, ArtifactFacade},
+    event::EventActions,
+    memory::{MemoryEntry, MemoryFacade},
+    session::Session,
 };
 
 #[derive(Debug, Clone)]
@@ -8,6 +12,7 @@ pub struct ToolContext {
     pub session_snapshot: Session,
     pub actions: EventActions,
     pub artifacts: ArtifactFacade,
+    pub memory: MemoryFacade,
 }
 
 impl ToolContext {
@@ -24,5 +29,9 @@ impl ToolContext {
 
     pub fn load_artifact_version(&self, name: impl Into<String>, version: i64) -> Result<Artifact> {
         Ok(self.artifacts.load_version(name, version)?.artifact)
+    }
+
+    pub fn search_memory(&self, query: impl Into<String>) -> Result<Vec<MemoryEntry>> {
+        Ok(self.memory.search(query)?.memories)
     }
 }

@@ -160,6 +160,7 @@ impl LlmAgent {
             session_snapshot: session_snapshot.clone(),
             actions: EventActions::default(),
             artifacts: ctx.artifacts.clone(),
+            memory: ctx.memory.clone(),
         };
 
         for callback in &self.callbacks.before_tool {

@@ -4,6 +4,7 @@ pub mod content;
 pub mod error;
 pub mod event;
 pub mod llm_agent;
+pub mod memory;
 pub mod model;
 pub mod runner;
 pub mod session;

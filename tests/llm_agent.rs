@@ -6,6 +6,7 @@ use r_agent::{
     content::{Content, Part, Role},
     event::{Event, EventActions},
     llm_agent::{IncludeContents, LlmAgent, LlmAgentCallbacks, LlmAgentConfig},
+    memory::MemoryFacade,
     model::{FakeModel, LlmRequest, LlmResponse, Model},
     runner::Runner,
     session::{InMemorySessionService, Session, SessionService},
@@ -41,6 +42,7 @@ fn context_with_session(session_snapshot: Session) -> InvocationContext {
         agent_name: "assistant".to_string(),
         user_input: text_content(Role::User, "latest question"),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
+        memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
     }
 }
 

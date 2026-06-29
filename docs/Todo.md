@@ -275,16 +275,16 @@
 
 ## v0.13 Memory
 
-- [ ] 定义 `MemoryService` trait：
-  - [ ] add session to memory
-  - [ ] search memory
-- [ ] 实现 `InMemoryMemoryService`。
-- [ ] 在 context 中暴露 memory facade。
-- [ ] 实现 `LoadMemoryTool` 或等价工具。
-- [ ] 写测试覆盖：
-  - [ ] session 可加入 memory
-  - [ ] query 可以检索到相关 memory
-  - [ ] tool 可以读取 memory
+- [x] 定义 `MemoryService` trait：
+  - [x] add session to memory
+  - [x] search memory
+- [x] 实现 `InMemoryMemoryService`。
+- [x] 在 context 中暴露 memory facade。
+- [x] 实现 `LoadMemoryTool` 或等价工具。
+- [x] 写测试覆盖：
+  - [x] session 可加入 memory
+  - [x] query 可以检索到相关 memory
+  - [x] tool 可以读取 memory
 
 ## v0.14 Plugin 系统
 

@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use r_agent::{
     Result,
     artifact::ArtifactFacade,
+    memory::MemoryFacade,
     session::Session,
     tool::{FunctionTool, Tool, ToolContext},
 };
@@ -13,6 +14,7 @@ fn context() -> ToolContext {
         session_snapshot: Session::new("demo_app", "user-1", "session-1"),
         actions: Default::default(),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
+        memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
     }
 }
 

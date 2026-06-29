@@ -5,6 +5,7 @@ use r_agent::{
     artifact::ArtifactFacade,
     content::{Content, Part, Role},
     event::{Event, EventActions},
+    memory::MemoryFacade,
     session::Session,
     workflow::{LoopAgent, SequentialAgent},
 };
@@ -39,6 +40,7 @@ fn context() -> InvocationContext {
         agent_name: "workflow".to_string(),
         user_input: text_content(Role::User, "run workflow"),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
+        memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
     }
 }
 
