@@ -81,6 +81,7 @@ async fn llm_agent_async_stream_yields_model_partials_before_final() {
                     parts: vec![Part::Text("hel".to_string())],
                 }),
                 partial: true,
+                usage: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -88,6 +89,7 @@ async fn llm_agent_async_stream_yields_model_partials_before_final() {
                     parts: vec![Part::Text("hello".to_string())],
                 }),
                 partial: false,
+                usage: None,
             },
         ],
     );
@@ -134,6 +136,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                     parts: vec![Part::Text("checking".to_string())],
                 }),
                 partial: true,
+                usage: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -145,6 +148,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                     })],
                 }),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -152,6 +156,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                     parts: vec![Part::Text("Tokyo is".to_string())],
                 }),
                 partial: true,
+                usage: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -159,6 +164,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                     parts: vec![Part::Text("Tokyo is sunny".to_string())],
                 }),
                 partial: false,
+                usage: None,
             },
         ],
     );

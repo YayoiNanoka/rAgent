@@ -15,6 +15,7 @@ use r_agent::{
     model::{FakeModel, LlmRequest, LlmResponse, Model},
     plugin::PluginManager,
     session::Session,
+    telemetry::NoopTelemetry,
     tool::{Tool, ToolContext},
 };
 
@@ -48,6 +49,7 @@ fn context() -> InvocationContext {
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
         plugin_manager: PluginManager::default(),
+        telemetry: Arc::new(NoopTelemetry::new()),
     }
 }
 
@@ -113,6 +115,7 @@ fn before_agent_callback_can_return_content_and_skip_agent_flow() {
         LlmResponse {
             content: Some(text_content(Role::Model, "should not be used")),
             partial: false,
+            usage: None,
         },
     );
     let model_handle = model.clone();
@@ -149,6 +152,7 @@ fn after_agent_callback_can_append_agent_event() {
         LlmResponse {
             content: Some(text_content(Role::Model, "model response")),
             partial: false,
+            usage: None,
         },
     );
     let mut callbacks = LlmAgentCallbacks::default();
@@ -187,6 +191,7 @@ fn before_model_callback_can_return_cached_response_and_skip_model() {
         LlmResponse {
             content: Some(text_content(Role::Model, "should not be used")),
             partial: false,
+            usage: None,
         },
     );
     let model_handle = model.clone();
@@ -195,6 +200,7 @@ fn before_model_callback_can_return_cached_response_and_skip_model() {
         Ok(Some(LlmResponse {
             content: Some(text_content(Role::Model, "cached response")),
             partial: false,
+            usage: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
@@ -226,6 +232,7 @@ fn after_model_callback_can_replace_model_response() {
         LlmResponse {
             content: Some(text_content(Role::Model, "model response")),
             partial: false,
+            usage: None,
         },
     );
     let mut callbacks = LlmAgentCallbacks::default();
@@ -233,6 +240,7 @@ fn after_model_callback_can_replace_model_response() {
         Ok(Some(LlmResponse {
             content: Some(text_content(Role::Model, "after model response")),
             partial: false,
+            usage: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
@@ -263,6 +271,7 @@ fn on_model_error_callback_can_recover_with_response() {
         Ok(Some(LlmResponse {
             content: Some(text_content(Role::Model, "recovered model response")),
             partial: false,
+            usage: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
@@ -294,10 +303,12 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is cached weather.")),
                 partial: false,
+                usage: None,
             },
         ],
     );
@@ -349,10 +360,12 @@ fn after_tool_callback_can_replace_tool_result() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is patched weather.")),
                 partial: false,
+                usage: None,
             },
         ],
     );
@@ -404,10 +417,12 @@ fn on_tool_error_callback_can_recover_with_result() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is recovered weather.")),
                 partial: false,
+                usage: None,
             },
         ],
     );

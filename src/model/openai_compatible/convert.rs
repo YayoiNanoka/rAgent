@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use crate::{
     Error, Result,
     content::{Content, Part, Role, ToolCall},
-    model::{LlmRequest, LlmResponse},
+    model::{LlmRequest, LlmResponse, ModelUsage},
 };
 
 pub fn request_json(request: &LlmRequest) -> Value {
@@ -87,6 +87,25 @@ pub fn response_from_json(value: &Value) -> Result<LlmResponse> {
             })
         },
         partial: false,
+        usage: usage_from_json(value),
+    })
+}
+
+fn usage_from_json(value: &Value) -> Option<ModelUsage> {
+    let usage = value.get("usage")?;
+    Some(ModelUsage {
+        prompt_tokens: usage
+            .get("prompt_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
+        completion_tokens: usage
+            .get("completion_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
+        total_tokens: usage
+            .get("total_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
     })
 }
 

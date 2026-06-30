@@ -372,16 +372,16 @@
 
 ## v0.19 Telemetry
 
-- [ ] 增加 tracing 抽象。
-- [ ] 为 runner run 创建 span。
-- [ ] 为 agent run 创建 span。
-- [ ] 为 model generate 创建 span。
-- [ ] 为 tool run 创建 span。
-- [ ] 记录错误和 token usage。
-- [ ] 默认实现可以是 no-op。
-- [ ] 写测试覆盖：
-  - [ ] no-op telemetry 不影响运行
-  - [ ] test telemetry 能记录 span 顺序
+- [x] 增加 tracing 抽象。
+- [x] 为 runner run 创建 span。
+- [x] 为 agent run 创建 span。
+- [x] 为 model generate 创建 span。
+- [x] 为 tool run 创建 span。
+- [x] 记录错误和 token usage。
+- [x] 默认实现可以是 no-op。
+- [x] 写测试覆盖：
+  - [x] no-op telemetry 不影响运行
+  - [x] test telemetry 能记录 span 顺序
 
 ## v0.20 接近 Google ADK 的兼容层
 

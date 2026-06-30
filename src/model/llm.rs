@@ -20,6 +20,14 @@ pub struct LlmRequest {
 pub struct LlmResponse {
     pub content: Option<Content>,
     pub partial: bool,
+    pub usage: Option<ModelUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelUsage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
 }
 
 pub fn llm_response_stream_from_result(

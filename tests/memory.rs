@@ -107,10 +107,12 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "You like Rust.")),
                 partial: false,
+                usage: None,
             },
         ],
     );

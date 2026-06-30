@@ -1,4 +1,4 @@
-use std::time::UNIX_EPOCH;
+use std::{sync::Arc, time::UNIX_EPOCH};
 
 use serde_json::json;
 
@@ -12,6 +12,7 @@ use r_agent::{
     model::{FakeModel, LlmResponse},
     plugin::PluginManager,
     session::Session,
+    telemetry::NoopTelemetry,
 };
 
 fn text_content(role: Role, text: &str) -> Content {
@@ -68,6 +69,7 @@ fn context_with_session(session_snapshot: Session, invocation_id: &str) -> Invoc
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
         plugin_manager: PluginManager::default(),
+        telemetry: Arc::new(NoopTelemetry::new()),
     }
 }
 
@@ -94,6 +96,7 @@ fn system_prompt_injects_required_and_optional_state_values() {
     let response = LlmResponse {
         content: Some(text_content(Role::Model, "hello")),
         partial: false,
+        usage: None,
     };
     let model = FakeModel::new("fake-model", response);
     let model_handle = model.clone();
@@ -125,6 +128,7 @@ fn system_prompt_errors_when_required_state_value_is_missing() {
         LlmResponse {
             content: Some(text_content(Role::Model, "hello")),
             partial: false,
+            usage: None,
         },
     );
     let agent = agent_with_prompt("Reply to {missing_name}.", IncludeContents::Default, model);
@@ -144,6 +148,7 @@ fn include_contents_default_keeps_non_partial_history_in_order() {
         LlmResponse {
             content: Some(text_content(Role::Model, "final")),
             partial: false,
+            usage: None,
         },
     );
     let model_handle = model.clone();
@@ -215,6 +220,7 @@ fn include_contents_none_keeps_only_current_invocation_contents() {
         LlmResponse {
             content: Some(text_content(Role::Model, "final")),
             partial: false,
+            usage: None,
         },
     );
     let model_handle = model.clone();

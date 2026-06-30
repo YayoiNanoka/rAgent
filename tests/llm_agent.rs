@@ -1,4 +1,4 @@
-use std::time::UNIX_EPOCH;
+use std::{sync::Arc, time::UNIX_EPOCH};
 
 use r_agent::{
     agent::{Agent, InvocationContext},
@@ -11,6 +11,7 @@ use r_agent::{
     plugin::PluginManager,
     runner::Runner,
     session::{InMemorySessionService, Session, SessionService},
+    telemetry::NoopTelemetry,
 };
 
 fn text_content(role: Role, text: &str) -> Content {
@@ -45,6 +46,7 @@ fn context_with_session(session_snapshot: Session) -> InvocationContext {
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
         plugin_manager: PluginManager::default(),
+        telemetry: Arc::new(NoopTelemetry::new()),
     }
 }
 
@@ -53,6 +55,7 @@ fn fake_model_returns_configured_response_and_records_request() {
     let response = LlmResponse {
         content: Some(text_content(Role::Model, "fixed response")),
         partial: false,
+        usage: None,
     };
     let model = FakeModel::new("fake-model", response.clone());
     let request = LlmRequest {
@@ -73,6 +76,7 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
     let response = LlmResponse {
         content: Some(text_content(Role::Model, "answer from model")),
         partial: false,
+        usage: None,
     };
     let model = FakeModel::new("fake-model", response.clone());
     let model_handle = model.clone();
@@ -128,6 +132,7 @@ fn runner_persists_llm_agent_response() {
     let response = LlmResponse {
         content: Some(text_content(Role::Model, "answer from model")),
         partial: false,
+        usage: None,
     };
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),

@@ -22,7 +22,7 @@ Content / Part
 - 功能小，但边界要能继续扩展。
 - 参考 Google ADK 的概念，不逐行翻译 Go 实现。
 - 内部数据结构优先保持 Rust idiomatic。
-- server runtime 已提供最小 REST / SSE 能力；telemetry 等生产级能力后续再补。
+- server runtime 已提供最小 REST / SSE 能力；telemetry 已有第一版 no-op / test 抽象。
 - 每个版本都必须有测试证明核心行为。
 
 ## 当前模块结构
@@ -48,6 +48,7 @@ src/
   plugin/
   runner/
   server/
+  telemetry/
   workflow/
 ```
 
@@ -65,6 +66,7 @@ src/
 - `tool`：可被模型调用的工具抽象和工具运行上下文。
 - `plugin`：全局插件接口和插件调度器。
 - `server`：基于 axum 的最小 REST / SSE runtime。
+- `telemetry`：运行观测抽象、no-op 实现和测试实现。
 - `error`：基础错误类型和 `Result<T>` 别名。
 
 ## content 模块
@@ -190,6 +192,7 @@ pub struct LlmRequest {
 pub struct LlmResponse {
     pub content: Option<Content>,
     pub partial: bool,
+    pub usage: Option<ModelUsage>,
 }
 ```
 
@@ -197,8 +200,21 @@ pub struct LlmResponse {
 
 - `content`：模型返回的主要内容。
 - `partial`：是否是流式输出中的中间片段。
+- `usage`：模型 token usage，当前包含 prompt、completion 和 total tokens。
 
-当前先不加入 token usage、finish reason、model version、grounding metadata 等字段。这些属于真实模型适配和生产观测阶段的需求。
+当前先不加入 finish reason、model version、grounding metadata 等字段。这些属于后续真实模型适配和生产观测阶段的需求。
+
+### ModelUsage
+
+```rust
+pub struct ModelUsage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
+}
+```
+
+`ModelUsage` 是模型响应的一部分。`LlmAgent` 会在 telemetry model span 上记录 usage，但不会把它写入 session event。
 
 ### Model
 
@@ -1000,6 +1016,40 @@ tool:  before_tool / after_tool / on_tool_error
 
 `PluginManager` 按注册顺序执行插件 hook，并检查插件名称不能重复。它是可 clone 的轻量句柄，内部共享同一组插件，因此可以放入 `InvocationContext` 并传给 `LlmAgent`。
 
+## telemetry 模块
+
+`telemetry` 模块提供 ADK 自己的运行观测抽象。它不直接绑定 `tracing` crate 或 OpenTelemetry；后续可以通过 adapter 接入这些后端。
+
+### Telemetry
+
+```rust
+pub trait Telemetry: Send + Sync {
+    fn start_span(&self, name: &'static str, attributes: SpanAttributes) -> SpanId;
+    fn end_span(&self, span_id: SpanId);
+    fn record_error(&self, span_id: SpanId, error: &Error);
+    fn record_model_usage(&self, span_id: SpanId, usage: &ModelUsage);
+}
+```
+
+当前 span 名称：
+
+```text
+runner.run
+agent.run
+model.generate
+tool.run
+```
+
+`Runner` 持有 `Arc<dyn Telemetry>`，并把它放入 `InvocationContext`。`LlmAgent` 通过 context 记录 model/tool span。
+
+### NoopTelemetry
+
+`NoopTelemetry` 是默认实现。它会分配 span id，但不记录任何内容，因此不会影响默认运行行为。
+
+### TestTelemetry
+
+`TestTelemetry` 用于测试。它记录 span start/end、error 和 model usage，测试可以断言 span 顺序和 usage 是否被记录。
+
 ## runner 模块
 
 `Runner` 负责一次用户输入的外层编排。
@@ -1013,10 +1063,11 @@ pub struct Runner<S: SessionService> {
     pub artifact_service: Arc<dyn ArtifactService>,
     pub memory_service: Arc<dyn MemoryService>,
     pub plugin_manager: PluginManager,
+    pub telemetry: Arc<dyn Telemetry>,
 }
 ```
 
-`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 和 `memory_service` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service`、`memory_service` 和 `telemetry` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
 
 ### Runner::run / run_async_stream
 

@@ -136,6 +136,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         LlmResponse {
             content: Some(transfer_tool_call_content("child_agent")),
             partial: false,
+            usage: None,
         },
     );
     let model_handle = model.clone();

@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::{sync::Arc, time::SystemTime};
 
 use r_agent::{
     agent::{Agent, CustomAgent, InvocationContext},
@@ -8,6 +8,7 @@ use r_agent::{
     memory::MemoryFacade,
     plugin::PluginManager,
     session::Session,
+    telemetry::NoopTelemetry,
     workflow::{LoopAgent, SequentialAgent},
 };
 
@@ -43,6 +44,7 @@ fn context() -> InvocationContext {
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
         plugin_manager: PluginManager::default(),
+        telemetry: Arc::new(NoopTelemetry::new()),
     }
 }
 

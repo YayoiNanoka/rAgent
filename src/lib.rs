@@ -10,6 +10,7 @@ pub mod plugin;
 pub mod runner;
 pub mod server;
 pub mod session;
+pub mod telemetry;
 pub mod tool;
 pub mod workflow;
 

@@ -31,6 +31,7 @@ impl FakeModel {
         let default_response = responses.last().cloned().unwrap_or(LlmResponse {
             content: None,
             partial: false,
+            usage: None,
         });
 
         Self {
@@ -46,6 +47,7 @@ impl FakeModel {
         let default_response = responses.last().cloned().unwrap_or(LlmResponse {
             content: None,
             partial: false,
+            usage: None,
         });
 
         Self {

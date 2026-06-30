@@ -9,7 +9,7 @@ use serde_json::json;
 use r_agent::{
     content::{Content, Part, Role, ToolCall, ToolResponse},
     model::{
-        LlmRequest, Model, ModelConfig, OpenAiCompatibleModel,
+        LlmRequest, Model, ModelConfig, ModelUsage, OpenAiCompatibleModel,
         openai_compatible::{request_json, response_from_json},
     },
     tool::ToolDeclaration,
@@ -120,6 +120,40 @@ fn converts_openai_compatible_text_response_to_llm_response() {
                     "content": "It is sunny."
                 }
             }
+        ],
+        "usage": {
+            "prompt_tokens": 7,
+            "completion_tokens": 3,
+            "total_tokens": 10
+        }
+    }))
+    .unwrap();
+
+    assert_eq!(
+        response.content,
+        Some(text_content(Role::Model, "It is sunny."))
+    );
+    assert!(!response.partial);
+    assert_eq!(
+        response.usage,
+        Some(ModelUsage {
+            prompt_tokens: 7,
+            completion_tokens: 3,
+            total_tokens: 10,
+        })
+    );
+}
+
+#[test]
+fn converts_openai_compatible_text_response_without_usage_to_llm_response() {
+    let response = response_from_json(&json!({
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": "It is sunny."
+                }
+            }
         ]
     }))
     .unwrap();
@@ -129,6 +163,7 @@ fn converts_openai_compatible_text_response_to_llm_response() {
         Some(text_content(Role::Model, "It is sunny."))
     );
     assert!(!response.partial);
+    assert_eq!(response.usage, None);
 }
 
 #[test]

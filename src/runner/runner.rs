@@ -18,6 +18,7 @@ use crate::{
     memory::{InMemoryMemoryService, MemoryFacade, MemoryService},
     plugin::PluginManager,
     session::{Session, SessionService},
+    telemetry::{NoopTelemetry, Telemetry, span_attr},
 };
 
 use super::RunConfig;
@@ -32,6 +33,7 @@ pub struct Runner<S: SessionService> {
     pub artifact_service: Arc<dyn ArtifactService>,
     pub memory_service: Arc<dyn MemoryService>,
     pub plugin_manager: PluginManager,
+    pub telemetry: Arc<dyn Telemetry>,
 }
 
 impl<S: SessionService> Runner<S> {
@@ -49,6 +51,7 @@ impl<S: SessionService> Runner<S> {
             artifact_service: Arc::new(InMemoryArtifactService::new()),
             memory_service: Arc::new(InMemoryMemoryService::new()),
             plugin_manager: PluginManager::default(),
+            telemetry: Arc::new(NoopTelemetry::new()),
         }
     }
 
@@ -67,6 +70,7 @@ impl<S: SessionService> Runner<S> {
             artifact_service,
             memory_service: Arc::new(InMemoryMemoryService::new()),
             plugin_manager: PluginManager::default(),
+            telemetry: Arc::new(NoopTelemetry::new()),
         }
     }
 
@@ -85,6 +89,7 @@ impl<S: SessionService> Runner<S> {
             artifact_service: Arc::new(InMemoryArtifactService::new()),
             memory_service,
             plugin_manager: PluginManager::default(),
+            telemetry: Arc::new(NoopTelemetry::new()),
         }
     }
 
@@ -103,6 +108,7 @@ impl<S: SessionService> Runner<S> {
             artifact_service: Arc::new(InMemoryArtifactService::new()),
             memory_service: Arc::new(InMemoryMemoryService::new()),
             plugin_manager,
+            telemetry: Arc::new(NoopTelemetry::new()),
         }
     }
 
@@ -122,7 +128,13 @@ impl<S: SessionService> Runner<S> {
             artifact_service,
             memory_service,
             plugin_manager: PluginManager::default(),
+            telemetry: Arc::new(NoopTelemetry::new()),
         }
+    }
+
+    pub fn with_telemetry(mut self, telemetry: Arc<dyn Telemetry>) -> Self {
+        self.telemetry = telemetry;
+        self
     }
 
     pub fn run(&self, user_id: &str, session_id: &str, user_input: Content) -> Result<Vec<Event>> {
@@ -334,6 +346,28 @@ impl<S: SessionService> Runner<S> {
         &self,
         user_id: &str,
         session_id: &str,
+        user_input: Content,
+    ) -> Result<Vec<Event>> {
+        let span_id = self.telemetry.start_span(
+            "runner.run",
+            vec![
+                span_attr("app_name", &self.app_name),
+                span_attr("user_id", user_id),
+                span_attr("session_id", session_id),
+            ],
+        );
+        let result = self.run_events_inner(user_id, session_id, user_input);
+        if let Err(err) = &result {
+            self.telemetry.record_error(span_id, err);
+        }
+        self.telemetry.end_span(span_id);
+        result
+    }
+
+    fn run_events_inner(
+        &self,
+        user_id: &str,
+        session_id: &str,
         mut user_input: Content,
     ) -> Result<Vec<Event>> {
         if self
@@ -437,7 +471,19 @@ impl<S: SessionService> Runner<S> {
                 let agent = find_agent(self.root_agent.as_ref(), &agent_name)
                     .ok_or_else(|| Error::msg(format!("agent not found: {agent_name}")))?;
 
-                agent.run(ctx.clone())?
+                let span_id = self.telemetry.start_span(
+                    "agent.run",
+                    vec![
+                        span_attr("agent_name", agent.name()),
+                        span_attr("invocation_id", &invocation_id),
+                    ],
+                );
+                let result = agent.run(ctx.clone());
+                if let Err(err) = &result {
+                    self.telemetry.record_error(span_id, err);
+                }
+                self.telemetry.end_span(span_id);
+                result?
             };
 
             let mut processed_events = Vec::with_capacity(next_events.len());
@@ -503,6 +549,7 @@ impl<S: SessionService> Runner<S> {
                 Arc::clone(&self.memory_service),
             ),
             plugin_manager: self.plugin_manager.clone(),
+            telemetry: Arc::clone(&self.telemetry),
         }
     }
 

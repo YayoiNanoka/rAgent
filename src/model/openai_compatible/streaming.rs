@@ -50,6 +50,7 @@ impl OpenAiStreamingAggregator {
                                 parts: vec![Part::Text(content.to_string())],
                             }),
                             partial: true,
+                            usage: None,
                         });
                     }
                 }
@@ -116,6 +117,7 @@ impl OpenAiStreamingAggregator {
                 parts,
             }),
             partial: false,
+            usage: None,
         }))
     }
 }

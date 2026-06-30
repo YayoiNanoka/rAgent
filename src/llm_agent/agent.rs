@@ -13,6 +13,7 @@ use crate::{
     event::{Event, EventActions},
     model::{LlmRequest, LlmResponse, Model},
     session::Session,
+    telemetry::span_attr,
     tool::{
         REQUEST_CONFIRMATION_TOOL_NAME, TRANSFER_TO_AGENT_TOOL_NAME, Tool, ToolConfirmation,
         ToolContext, ToolDeclaration, TransferToAgentTool, confirmation_request_args,
@@ -142,11 +143,21 @@ impl LlmAgent {
             }
         }
 
+        let span_id = ctx.telemetry.start_span(
+            "model.generate",
+            vec![
+                span_attr("model", self.model.name()),
+                span_attr("agent", &self.name),
+                span_attr("content_count", request.contents.len()),
+                span_attr("tool_count", request.tools.len()),
+            ],
+        );
         let mut responses = Vec::new();
         for response in self.model.generate_stream(request.clone()) {
             let mut response = match response {
                 Ok(response) => response,
                 Err(err) => {
+                    ctx.telemetry.record_error(span_id, &err);
                     if let Some(response) =
                         ctx.plugin_manager.run_on_model_error(ctx, &request, &err)?
                     {
@@ -160,7 +171,11 @@ impl LlmAgent {
                             }
                         }
 
-                        recovered.ok_or(err)?
+                        let Some(response) = recovered else {
+                            ctx.telemetry.end_span(span_id);
+                            return Err(err);
+                        };
+                        response
                     }
                 }
             };
@@ -178,13 +193,50 @@ impl LlmAgent {
                 response = replacement;
             }
 
+            if !response.partial {
+                if let Some(usage) = &response.usage {
+                    ctx.telemetry.record_model_usage(span_id, usage);
+                }
+            }
+
             responses.push(response);
         }
 
+        ctx.telemetry.end_span(span_id);
         Ok(responses)
     }
 
     fn run_tool_with_callbacks(
+        &self,
+        ctx: &InvocationContext,
+        session_snapshot: &Session,
+        tool: &dyn Tool,
+        tool_call: &ToolCall,
+        confirmation: Option<ToolConfirmation>,
+    ) -> Result<(serde_json::Value, EventActions)> {
+        let span_id = ctx.telemetry.start_span(
+            "tool.run",
+            vec![
+                span_attr("tool", tool.name()),
+                span_attr("tool_call_id", &tool_call.id),
+                span_attr("long_running", tool.is_long_running()),
+            ],
+        );
+        let result = self.run_tool_with_callbacks_inner(
+            ctx,
+            session_snapshot,
+            tool,
+            tool_call,
+            confirmation,
+        );
+        if let Err(err) = &result {
+            ctx.telemetry.record_error(span_id, err);
+        }
+        ctx.telemetry.end_span(span_id);
+        result
+    }
+
+    fn run_tool_with_callbacks_inner(
         &self,
         ctx: &InvocationContext,
         session_snapshot: &Session,

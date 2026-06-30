@@ -106,10 +106,12 @@ fn tool_context_save_artifact_records_event_delta() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "saved")),
                 partial: false,
+                usage: None,
             },
         ],
     );

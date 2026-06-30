@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use crate::{
     artifact::ArtifactFacade, content::Content, memory::MemoryFacade, plugin::PluginManager,
-    session::Session,
+    session::Session, telemetry::Telemetry,
 };
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct InvocationContext {
     pub app_name: String,
     pub user_id: String,
@@ -15,6 +17,7 @@ pub struct InvocationContext {
     pub artifacts: ArtifactFacade,
     pub memory: MemoryFacade,
     pub plugin_manager: PluginManager,
+    pub telemetry: Arc<dyn Telemetry>,
 }
 
 impl InvocationContext {

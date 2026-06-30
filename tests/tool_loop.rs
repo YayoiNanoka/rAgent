@@ -60,10 +60,12 @@ fn llm_agent_runs_tool_loop_until_final_response() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is sunny in Tokyo.")),
                 partial: false,
+                usage: None,
             },
         ],
     );
@@ -150,6 +152,7 @@ fn llm_agent_errors_when_tool_loop_exceeds_max_steps() {
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
+                usage: None,
             },
         )),
         tools: vec![Box::new(WeatherTool)],

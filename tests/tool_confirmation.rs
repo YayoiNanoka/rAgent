@@ -97,6 +97,7 @@ fn tool_request_confirmation_does_not_execute_real_action() {
             LlmResponse {
                 content: Some(delete_tool_call_content()),
                 partial: false,
+                usage: None,
             },
         ),
     );
@@ -146,10 +147,12 @@ fn user_rejects_confirmation_returns_rejected_tool_response() {
                 LlmResponse {
                     content: Some(delete_tool_call_content()),
                     partial: false,
+                    usage: None,
                 },
                 LlmResponse {
                     content: Some(text_content(Role::Model, "I did not delete it.")),
                     partial: false,
+                    usage: None,
                 },
             ],
         ),
@@ -203,10 +206,12 @@ fn user_confirms_confirmation_resumes_original_tool_call() {
                 LlmResponse {
                     content: Some(delete_tool_call_content()),
                     partial: false,
+                    usage: None,
                 },
                 LlmResponse {
                     content: Some(text_content(Role::Model, "Deleted it.")),
                     partial: false,
+                    usage: None,
                 },
             ],
         ),

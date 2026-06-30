@@ -97,10 +97,12 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
             LlmResponse {
                 content: Some(text_content(Role::Model, "Hel")),
                 partial: true,
+                usage: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "Hello")),
                 partial: false,
+                usage: None,
             },
         ],
     );
