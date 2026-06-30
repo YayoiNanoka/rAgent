@@ -39,7 +39,7 @@ fn runner_stream_yields_partial_events_without_persisting_them() -> Result<()> {
             text_event(&ctx.invocation_id, "assistant", "Hello", false),
         ])
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -73,7 +73,7 @@ fn runner_run_collects_stream_for_non_streaming_callers() -> Result<()> {
             text_event(&ctx.invocation_id, "assistant", "Hello", false),
         ])
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -115,7 +115,7 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

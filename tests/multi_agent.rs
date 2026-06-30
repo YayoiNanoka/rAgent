@@ -82,7 +82,7 @@ fn runner_continues_with_target_agent_after_transfer_action() {
             )])
         },
     )));
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(root),
         InMemorySessionService::new(),
@@ -157,7 +157,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(root),
         InMemorySessionService::new(),

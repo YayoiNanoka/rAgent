@@ -140,7 +140,7 @@ fn runner_persists_llm_agent_response() {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

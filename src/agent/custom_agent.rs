@@ -5,7 +5,7 @@ use super::{Agent, InvocationContext};
 pub struct CustomAgent {
     name: String,
     description: String,
-    handler: Box<dyn Fn(InvocationContext) -> Result<Vec<Event>>>,
+    handler: Box<dyn Fn(InvocationContext) -> Result<Vec<Event>> + Send + Sync>,
     sub_agents: Vec<Box<dyn Agent>>,
 }
 
@@ -13,7 +13,7 @@ impl CustomAgent {
     pub fn new(
         name: impl Into<String>,
         description: impl Into<String>,
-        handler: impl Fn(InvocationContext) -> Result<Vec<Event>> + 'static,
+        handler: impl Fn(InvocationContext) -> Result<Vec<Event>> + Send + Sync + 'static,
     ) -> Self {
         Self {
             name: name.into(),

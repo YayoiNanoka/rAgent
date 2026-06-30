@@ -136,7 +136,7 @@ fn tool_context_save_artifact_records_event_delta() {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::with_artifact_service(
+    let runner = Runner::with_artifact_service(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

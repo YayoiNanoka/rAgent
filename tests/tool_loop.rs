@@ -79,7 +79,7 @@ fn llm_agent_runs_tool_loop_until_final_response() {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -158,7 +158,7 @@ fn llm_agent_errors_when_tool_loop_exceeds_max_steps() {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

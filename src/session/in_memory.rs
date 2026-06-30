@@ -1,12 +1,12 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::RwLock};
 
 use crate::{Error, Result, event::Event};
 
 use super::{Session, SessionService};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct InMemorySessionService {
-    sessions: HashMap<SessionKey, Session>,
+    sessions: RwLock<HashMap<SessionKey, Session>>,
 }
 
 impl InMemorySessionService {
@@ -15,21 +15,33 @@ impl InMemorySessionService {
     }
 }
 
+impl Clone for InMemorySessionService {
+    fn clone(&self) -> Self {
+        let sessions = self.sessions.read().expect("session lock poisoned").clone();
+        Self {
+            sessions: RwLock::new(sessions),
+        }
+    }
+}
+
 impl SessionService for InMemorySessionService {
-    fn create(&mut self, app_name: &str, user_id: &str, session_id: &str) -> Result<Session> {
+    fn create(&self, app_name: &str, user_id: &str, session_id: &str) -> Result<Session> {
         let key = SessionKey::new(app_name, user_id, session_id);
-        if self.sessions.contains_key(&key) {
+        let mut sessions = self.sessions.write().expect("session lock poisoned");
+        if sessions.contains_key(&key) {
             return Err(Error::msg("session already exists"));
         }
 
         let session = Session::new(app_name, user_id, session_id);
-        self.sessions.insert(key, session.clone());
+        sessions.insert(key, session.clone());
         Ok(session)
     }
 
     fn get(&self, app_name: &str, user_id: &str, session_id: &str) -> Result<Session> {
         let key = SessionKey::new(app_name, user_id, session_id);
         self.sessions
+            .read()
+            .expect("session lock poisoned")
             .get(&key)
             .cloned()
             .ok_or_else(|| Error::msg("session not found"))
@@ -38,6 +50,8 @@ impl SessionService for InMemorySessionService {
     fn list(&self, app_name: &str, user_id: &str) -> Result<Vec<Session>> {
         let mut sessions = self
             .sessions
+            .read()
+            .expect("session lock poisoned")
             .values()
             .filter(|session| session.app_name == app_name && session.user_id == user_id)
             .cloned()
@@ -46,24 +60,26 @@ impl SessionService for InMemorySessionService {
         Ok(sessions)
     }
 
-    fn delete(&mut self, app_name: &str, user_id: &str, session_id: &str) -> Result<()> {
+    fn delete(&self, app_name: &str, user_id: &str, session_id: &str) -> Result<()> {
         let key = SessionKey::new(app_name, user_id, session_id);
         self.sessions
+            .write()
+            .expect("session lock poisoned")
             .remove(&key)
             .map(|_| ())
             .ok_or_else(|| Error::msg("session not found"))
     }
 
     fn append_event(
-        &mut self,
+        &self,
         app_name: &str,
         user_id: &str,
         session_id: &str,
         event: Event,
     ) -> Result<()> {
         let key = SessionKey::new(app_name, user_id, session_id);
-        let session = self
-            .sessions
+        let mut sessions = self.sessions.write().expect("session lock poisoned");
+        let session = sessions
             .get_mut(&key)
             .ok_or_else(|| Error::msg("session not found"))?;
 

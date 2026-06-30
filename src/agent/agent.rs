@@ -2,7 +2,7 @@ use crate::{Result, event::Event};
 
 use super::{EventStream, InvocationContext, event_stream_from_result};
 
-pub trait Agent {
+pub trait Agent: Send + Sync {
     fn name(&self) -> &str;
 
     fn description(&self) -> &str;

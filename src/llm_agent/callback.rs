@@ -9,22 +9,29 @@ use crate::{
     tool::ToolContext,
 };
 
-pub type BeforeAgentCallback = Box<dyn Fn(&InvocationContext) -> Result<Option<Content>>>;
-pub type AfterAgentCallback =
-    Box<dyn Fn(&InvocationContext, &[crate::event::Event]) -> Result<Option<Content>>>;
+pub type BeforeAgentCallback =
+    Box<dyn Fn(&InvocationContext) -> Result<Option<Content>> + Send + Sync>;
+pub type AfterAgentCallback = Box<
+    dyn Fn(&InvocationContext, &[crate::event::Event]) -> Result<Option<Content>> + Send + Sync,
+>;
 
 pub type BeforeModelCallback =
-    Box<dyn Fn(&InvocationContext, &mut LlmRequest) -> Result<Option<LlmResponse>>>;
-pub type AfterModelCallback =
-    Box<dyn Fn(&InvocationContext, &LlmRequest, &mut LlmResponse) -> Result<Option<LlmResponse>>>;
-pub type OnModelErrorCallback =
-    Box<dyn Fn(&InvocationContext, &LlmRequest, &Error) -> Result<Option<LlmResponse>>>;
+    Box<dyn Fn(&InvocationContext, &mut LlmRequest) -> Result<Option<LlmResponse>> + Send + Sync>;
+pub type AfterModelCallback = Box<
+    dyn Fn(&InvocationContext, &LlmRequest, &mut LlmResponse) -> Result<Option<LlmResponse>>
+        + Send
+        + Sync,
+>;
+pub type OnModelErrorCallback = Box<
+    dyn Fn(&InvocationContext, &LlmRequest, &Error) -> Result<Option<LlmResponse>> + Send + Sync,
+>;
 
-pub type BeforeToolCallback = Box<dyn Fn(&mut ToolContext, &ToolCall) -> Result<Option<Value>>>;
+pub type BeforeToolCallback =
+    Box<dyn Fn(&mut ToolContext, &ToolCall) -> Result<Option<Value>> + Send + Sync>;
 pub type AfterToolCallback =
-    Box<dyn Fn(&mut ToolContext, &ToolCall, &mut Value) -> Result<Option<Value>>>;
+    Box<dyn Fn(&mut ToolContext, &ToolCall, &mut Value) -> Result<Option<Value>> + Send + Sync>;
 pub type OnToolErrorCallback =
-    Box<dyn Fn(&mut ToolContext, &ToolCall, &Error) -> Result<Option<Value>>>;
+    Box<dyn Fn(&mut ToolContext, &ToolCall, &Error) -> Result<Option<Value>> + Send + Sync>;
 
 #[derive(Default)]
 pub struct LlmAgentCallbacks {

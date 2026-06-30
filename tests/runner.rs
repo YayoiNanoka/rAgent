@@ -1,4 +1,7 @@
-use std::{cell::RefCell, rc::Rc, time::UNIX_EPOCH};
+use std::{
+    sync::{Arc, Mutex},
+    time::UNIX_EPOCH,
+};
 
 use r_agent::{
     agent::{CustomAgent, InvocationContext},
@@ -30,11 +33,13 @@ fn model_event(invocation_id: &str, text: &str, partial: bool) -> Event {
 
 #[test]
 fn runner_auto_creates_session_persists_user_event_and_agent_response() {
-    let captured_context = Rc::new(RefCell::new(None::<InvocationContext>));
-    let captured_context_for_agent = Rc::clone(&captured_context);
+    let captured_context = Arc::new(Mutex::new(None::<InvocationContext>));
+    let captured_context_for_agent = Arc::clone(&captured_context);
 
     let agent = CustomAgent::new("echo_agent", "Echoes a fixed response.", move |ctx| {
-        *captured_context_for_agent.borrow_mut() = Some(ctx.clone());
+        *captured_context_for_agent
+            .lock()
+            .expect("context lock poisoned") = Some(ctx.clone());
         Ok(vec![model_event(
             &ctx.invocation_id,
             "hello from agent",
@@ -42,7 +47,7 @@ fn runner_auto_creates_session_persists_user_event_and_agent_response() {
         )])
     });
 
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -71,7 +76,7 @@ fn runner_auto_creates_session_persists_user_event_and_agent_response() {
         .unwrap();
     assert_eq!(stored_session.events, run_events);
 
-    let ctx = captured_context.borrow();
+    let ctx = captured_context.lock().expect("context lock poisoned");
     let ctx = ctx.as_ref().unwrap();
     assert_eq!(ctx.app_name, "demo_app");
     assert_eq!(ctx.user_id, "user-1");
@@ -94,7 +99,7 @@ fn runner_returns_partial_agent_events_without_persisting_them() {
             true,
         )])
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -121,7 +126,7 @@ fn runner_errors_when_session_is_missing_and_auto_create_is_disabled() {
     let agent = CustomAgent::new("echo_agent", "Should not run.", |_ctx| {
         Ok(Vec::<Event>::new())
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

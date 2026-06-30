@@ -120,17 +120,12 @@ impl<S: SessionService> Runner<S> {
         }
     }
 
-    pub fn run(
-        &mut self,
-        user_id: &str,
-        session_id: &str,
-        user_input: Content,
-    ) -> Result<Vec<Event>> {
+    pub fn run(&self, user_id: &str, session_id: &str, user_input: Content) -> Result<Vec<Event>> {
         self.run_with_config(user_id, session_id, user_input, RunConfig::default())
     }
 
     pub fn run_with_config(
-        &mut self,
+        &self,
         user_id: &str,
         session_id: &str,
         user_input: Content,
@@ -141,7 +136,7 @@ impl<S: SessionService> Runner<S> {
     }
 
     pub fn run_stream(
-        &mut self,
+        &self,
         user_id: &str,
         session_id: &str,
         user_input: Content,
@@ -150,7 +145,7 @@ impl<S: SessionService> Runner<S> {
     }
 
     pub fn run_stream_with_config(
-        &mut self,
+        &self,
         user_id: &str,
         session_id: &str,
         user_input: Content,
@@ -160,7 +155,7 @@ impl<S: SessionService> Runner<S> {
     }
 
     fn run_events(
-        &mut self,
+        &self,
         user_id: &str,
         session_id: &str,
         mut user_input: Content,

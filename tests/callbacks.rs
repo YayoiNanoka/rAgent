@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use serde_json::{Value, json};
 
@@ -49,7 +52,7 @@ fn context() -> InvocationContext {
 }
 
 struct CountingWeatherTool {
-    calls: Rc<Cell<usize>>,
+    calls: Arc<AtomicUsize>,
 }
 
 impl Tool for CountingWeatherTool {
@@ -66,7 +69,7 @@ impl Tool for CountingWeatherTool {
     }
 
     fn run(&self, _ctx: &mut ToolContext, args: Value) -> Result<Value> {
-        self.calls.set(self.calls.get() + 1);
+        self.calls.fetch_add(1, Ordering::Relaxed);
         Ok(json!({ "forecast": "real", "city": args["city"] }))
     }
 }
@@ -299,7 +302,7 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
         ],
     );
     let model_handle = model.clone();
-    let tool_calls = Rc::new(Cell::new(0));
+    let tool_calls = Arc::new(AtomicUsize::new(0));
     let mut callbacks = LlmAgentCallbacks::default();
     callbacks.before_tool.push(Box::new(|_, _| {
         Ok(Some(json!({ "forecast": "cached", "city": "Tokyo" })))
@@ -320,7 +323,7 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
 
     let events = agent.run(context()).unwrap();
 
-    assert_eq!(tool_calls.get(), 0);
+    assert_eq!(tool_calls.load(Ordering::Relaxed), 0);
     assert_eq!(
         events[1].content,
         Some(Content {
@@ -354,7 +357,7 @@ fn after_tool_callback_can_replace_tool_result() {
         ],
     );
     let model_handle = model.clone();
-    let tool_calls = Rc::new(Cell::new(0));
+    let tool_calls = Arc::new(AtomicUsize::new(0));
     let mut callbacks = LlmAgentCallbacks::default();
     callbacks.after_tool.push(Box::new(|_, _, _| {
         Ok(Some(json!({ "forecast": "patched", "city": "Tokyo" })))
@@ -375,7 +378,7 @@ fn after_tool_callback_can_replace_tool_result() {
 
     let events = agent.run(context()).unwrap();
 
-    assert_eq!(tool_calls.get(), 1);
+    assert_eq!(tool_calls.load(Ordering::Relaxed), 1);
     assert_eq!(
         events[1].content,
         Some(Content {

@@ -22,7 +22,7 @@ pub struct FunctionTool<F> {
 
 impl<F> FunctionTool<F>
 where
-    F: Fn(&mut ToolContext, Value) -> Result<Value>,
+    F: Fn(&mut ToolContext, Value) -> Result<Value> + Send + Sync,
 {
     pub fn new(name: impl Into<String>, description: impl Into<String>, handler: F) -> Self {
         Self {
@@ -47,7 +47,7 @@ where
 
 impl<F> Tool for FunctionTool<F>
 where
-    F: Fn(&mut ToolContext, Value) -> Result<Value>,
+    F: Fn(&mut ToolContext, Value) -> Result<Value> + Send + Sync,
 {
     fn name(&self) -> &str {
         &self.name

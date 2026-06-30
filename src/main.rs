@@ -66,7 +66,7 @@ fn main() -> Result<()> {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::new(
+    let runner = Runner::new(
         "deepseek_demo",
         Box::new(agent),
         InMemorySessionService::new(),

@@ -25,7 +25,7 @@ fn text_event(id: &str, author: &str, role: Role, text: &str) -> Event {
 
 #[test]
 fn creates_and_gets_empty_session() {
-    let mut service = InMemorySessionService::new();
+    let service = InMemorySessionService::new();
 
     let created = service
         .create("weather_app", "user-1", "session-1")
@@ -42,7 +42,7 @@ fn creates_and_gets_empty_session() {
 
 #[test]
 fn lists_sessions_for_app_and_user() {
-    let mut service = InMemorySessionService::new();
+    let service = InMemorySessionService::new();
     service
         .create("weather_app", "user-1", "session-1")
         .unwrap();
@@ -65,7 +65,7 @@ fn lists_sessions_for_app_and_user() {
 
 #[test]
 fn deletes_session() {
-    let mut service = InMemorySessionService::new();
+    let service = InMemorySessionService::new();
     service
         .create("weather_app", "user-1", "session-1")
         .unwrap();
@@ -82,7 +82,7 @@ fn deletes_session() {
 
 #[test]
 fn appends_user_and_model_events_in_order() {
-    let mut service = InMemorySessionService::new();
+    let service = InMemorySessionService::new();
     service
         .create("weather_app", "user-1", "session-1")
         .unwrap();
@@ -103,7 +103,7 @@ fn appends_user_and_model_events_in_order() {
 
 #[test]
 fn append_event_merges_state_delta() {
-    let mut service = InMemorySessionService::new();
+    let service = InMemorySessionService::new();
     service
         .create("weather_app", "user-1", "session-1")
         .unwrap();

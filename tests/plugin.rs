@@ -58,7 +58,7 @@ fn plugin_can_modify_user_message_before_it_is_persisted() {
             partial: false,
         }])
     });
-    let mut runner = Runner::with_plugin_manager(
+    let runner = Runner::with_plugin_manager(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -110,7 +110,7 @@ fn plugin_can_end_run_before_agent_executes() {
         calls_for_agent.fetch_add(1, Ordering::Relaxed);
         Ok(vec![])
     });
-    let mut runner = Runner::with_plugin_manager(
+    let runner = Runner::with_plugin_manager(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
@@ -161,7 +161,7 @@ fn plugin_can_modify_event_before_return_and_persist() {
             partial: false,
         }])
     });
-    let mut runner = Runner::with_plugin_manager(
+    let runner = Runner::with_plugin_manager(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),

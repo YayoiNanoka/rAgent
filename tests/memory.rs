@@ -125,7 +125,7 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
     });
-    let mut runner = Runner::with_memory_service(
+    let runner = Runner::with_memory_service(
         "demo_app",
         Box::new(agent),
         InMemorySessionService::new(),
