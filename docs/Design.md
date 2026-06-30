@@ -468,7 +468,7 @@ app_name + user_id -> memory entries
 
 ## tool 模块
 
-`tool` 模块描述“模型可以调用什么能力”。当前先实现单 agent tool list、函数工具、tool schema、tool confirmation 和 transfer tool，不实现完整 Toolset / 权限系统。
+`tool` 模块描述“模型可以调用什么能力”。当前先实现单 agent tool list、函数工具、tool schema、tool confirmation、long running tool 和 transfer tool，不实现完整 Toolset / 权限系统。
 
 ### Tool
 
@@ -487,6 +487,8 @@ pub trait Tool {
 当前 `Tool` 直接挂在 `LlmAgentConfig.tools` 下。也就是说，第一版里 agent 的 tool list 就是该 agent 暴露给模型的工具边界。
 
 `confirmation` 默认返回 `None`。如果工具返回 `Some(ToolConfirmation)`，`LlmAgent` 会先生成确认请求事件，而不是立即执行真实工具动作。
+
+`is_long_running` 默认返回 `false`。如果工具返回 `true`，`LlmAgent` 会把该工具的首次 `ToolResponse` 标记为 pending/final 语义，结束当前 run，等待后续外部 `ToolResponse` 接回 session history。
 
 ### ToolContext
 
@@ -541,6 +543,7 @@ let tool = FunctionTool::new("get_weather", "Gets weather for a city.", |_, args
 - 把 handler panic 转换成 `Result::Err`。
 - 把非 object 返回值包装成 `{ "result": value }`。
 - 通过 `with_confirmation` 声明执行前需要用户确认。
+- 通过 `with_long_running` 声明工具会启动长任务。
 
 ### Tool confirmation
 
@@ -566,6 +569,31 @@ LlmAgent -> 恢复原始 ToolCall，或返回 rejected ToolResponse
 确认请求使用特殊工具名 `adk_request_confirmation`。这个名字不会作为普通业务工具暴露给模型，而是 ADK 内部用来把“等待用户确认”表达成标准 `ToolCall` / `ToolResponse` history。
 
 确认请求 event 会写入 `EventActions.requested_tool_confirmations`，key 是原始 `ToolCall.id`。用户确认后，`LlmAgent` 从 session history 中找到对应 confirmation response，再恢复原始 tool call 执行。用户拒绝时不会执行真实工具动作，而是生成结构化 rejected tool response。
+
+### Long running tool
+
+Long running tool 表示工具动作已经启动，但最终结果不会在当前 run 内完成。
+
+当前流程：
+
+```text
+Model -> ToolCall
+Tool -> ToolResponse { status: "pending", ... }
+LlmAgent -> 标记 EventActions.long_running_tool_ids，结束当前 run
+External runtime / Client -> 后续提交同 call_id 的 ToolResponse { status: "completed", ... }
+LlmAgent -> 从 session history 继续构造 LlmRequest，让模型生成最终回答
+```
+
+`LlmAgent` 不负责后台调度、轮询或等待长任务完成。它只负责把 pending event 持久化，并确保后续同一个 `tool_call_id` 的 tool response 能进入模型上下文。
+
+Long running tool response event 会设置：
+
+```rust
+actions.long_running_tool_ids.push(tool_call.id.clone());
+actions.skip_summarization = true;
+```
+
+因此该 event 会被视为本轮 final response，但它表示“任务已启动/挂起”，不是业务结果已经完成。
 
 ### Tool schema
 
@@ -663,6 +691,7 @@ pub struct EventActions {
     pub state_delta: Map<String, Value>,
     pub artifact_delta: HashMap<String, i64>,
     pub requested_tool_confirmations: HashMap<String, ToolConfirmation>,
+    pub long_running_tool_ids: Vec<String>,
     pub transfer_to_agent: Option<String>,
     pub skip_summarization: bool,
 }
@@ -673,6 +702,7 @@ pub struct EventActions {
 - `state_delta`：事件对 session state 的修改。v0.2 `append_event` 会合并它。
 - `artifact_delta`：事件保存 artifact 后记录的 artifact 版本变化。
 - `requested_tool_confirmations`：事件请求用户确认的工具调用。
+- `long_running_tool_ids`：事件启动但尚未完成的长任务 tool call id。
 - `transfer_to_agent`：当前事件请求把控制权转交给目标 agent。
 - `skip_summarization`：表示这个 event 可以直接视为最终事件，不需要再交给模型总结。
 

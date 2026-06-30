@@ -362,13 +362,13 @@
 
 ## v0.18 Long Running Tool
 
-- [ ] tool 支持 long running 标记。
-- [ ] event 支持 long running tool ids。
-- [ ] long running tool 返回 pending 状态。
-- [ ] 后续 function response 可以恢复原 invocation。
-- [ ] 写测试覆盖：
-  - [ ] long running tool event 被视为 final response
-  - [ ] 后续 tool response 能接回原 agent
+- [x] tool 支持 long running 标记。
+- [x] event 支持 long running tool ids。
+- [x] long running tool 返回 pending 状态。
+- [x] 后续 function response 可以恢复原 invocation。
+- [x] 写测试覆盖：
+  - [x] long running tool event 被视为 final response
+  - [x] 后续 tool response 能接回原 agent
 
 ## v0.19 Telemetry
 

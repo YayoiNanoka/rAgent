@@ -18,6 +18,7 @@ pub struct FunctionTool<F> {
     input_schema: Option<Value>,
     output_schema: Option<Value>,
     confirmation_hint: Option<String>,
+    long_running: bool,
     handler: F,
 }
 
@@ -32,6 +33,7 @@ where
             input_schema: None,
             output_schema: None,
             confirmation_hint: None,
+            long_running: false,
             handler,
         }
     }
@@ -48,6 +50,11 @@ where
 
     pub fn with_confirmation(mut self, hint: impl Into<String>) -> Self {
         self.confirmation_hint = Some(hint.into());
+        self
+    }
+
+    pub fn with_long_running(mut self) -> Self {
+        self.long_running = true;
         self
     }
 }
@@ -70,6 +77,10 @@ where
 
     fn output_schema(&self) -> Option<&Value> {
         self.output_schema.as_ref()
+    }
+
+    fn is_long_running(&self) -> bool {
+        self.long_running
     }
 
     fn confirmation(&self, args: &Value) -> Option<ToolConfirmation> {

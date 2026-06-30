@@ -309,6 +309,20 @@ impl LlmAgent {
         }
     }
 
+    fn finalize_tool_actions(
+        &self,
+        mut actions: EventActions,
+        tool: &dyn Tool,
+        tool_call: &ToolCall,
+    ) -> EventActions {
+        if tool.is_long_running() {
+            actions.long_running_tool_ids.push(tool_call.id.clone());
+            actions.skip_summarization = true;
+        }
+
+        actions
+    }
+
     fn rejected_tool_response_event(&self, ctx: &InvocationContext, tool_call: &ToolCall) -> Event {
         self.tool_response_event(
             ctx,
@@ -403,6 +417,7 @@ impl Agent for LlmAgent {
                         &tool_call,
                         Some(confirmed_tool_call.confirmation),
                     )?;
+                    let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                     self.tool_response_event(
                         &ctx,
                         tool.name().to_string(),
@@ -415,10 +430,10 @@ impl Agent for LlmAgent {
                 let state_delta = tool_event.actions.state_delta.clone();
                 session_snapshot.state.extend(state_delta);
                 session_snapshot.events.push(tool_event.clone());
-                let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                let should_end_run = should_end_after_tool_event(&tool_event);
                 events.push(tool_event);
 
-                if should_transfer {
+                if should_end_run {
                     return Ok(events);
                 }
 
@@ -472,21 +487,22 @@ impl Agent for LlmAgent {
                         &tool_call,
                         None,
                     )?;
+                    let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                     let state_delta = actions.state_delta.clone();
                     let tool_event = self.tool_response_event(
                         &ctx,
                         tool.name().to_string(),
-                        tool_call.id,
+                        tool_call.id.clone(),
                         result,
                         actions,
                     );
 
                     session_snapshot.state.extend(state_delta);
                     session_snapshot.events.push(tool_event.clone());
-                    let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                    let should_end_run = should_end_after_tool_event(&tool_event);
                     events.push(tool_event);
 
-                    if should_transfer {
+                    if should_end_run {
                         return Ok(events);
                     }
                 }
@@ -531,6 +547,7 @@ impl Agent for LlmAgent {
                             &tool_call,
                             Some(confirmed_tool_call.confirmation),
                         )?;
+                        let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                         self.tool_response_event(
                             &ctx,
                             tool.name().to_string(),
@@ -543,11 +560,11 @@ impl Agent for LlmAgent {
                     let state_delta = tool_event.actions.state_delta.clone();
                     session_snapshot.state.extend(state_delta);
                     session_snapshot.events.push(tool_event.clone());
-                    let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                    let should_end_run = should_end_after_tool_event(&tool_event);
                     events.push(tool_event.clone());
                     yield tool_event;
 
-                    if should_transfer {
+                    if should_end_run {
                         return;
                     }
 
@@ -660,22 +677,23 @@ impl Agent for LlmAgent {
                             &tool_call,
                             None,
                         )?;
+                        let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                         let state_delta = actions.state_delta.clone();
                         let tool_event = self.tool_response_event(
                             &ctx,
                             tool.name().to_string(),
-                            tool_call.id,
+                            tool_call.id.clone(),
                             result,
                             actions,
                         );
 
                         session_snapshot.state.extend(state_delta);
                         session_snapshot.events.push(tool_event.clone());
-                        let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                        let should_end_run = should_end_after_tool_event(&tool_event);
                         events.push(tool_event.clone());
                         yield tool_event;
 
-                        if should_transfer {
+                        if should_end_run {
                             return;
                         }
                     }
@@ -702,6 +720,10 @@ fn tool_calls_from_event(event: &Event) -> Vec<ToolCall> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn should_end_after_tool_event(event: &Event) -> bool {
+    event.actions.transfer_to_agent.is_some() || !event.actions.long_running_tool_ids.is_empty()
 }
 
 fn confirmed_tool_call_from_session(session: &Session) -> Option<ConfirmedToolCall> {

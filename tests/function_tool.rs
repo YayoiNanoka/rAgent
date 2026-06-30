@@ -94,6 +94,16 @@ fn function_tool_exposes_static_schemas() {
 }
 
 #[test]
+fn function_tool_can_be_marked_long_running() {
+    let tool = FunctionTool::new("run_job", "Runs a long job.", |_, _| {
+        Ok(json!({ "status": "pending" }))
+    })
+    .with_long_running();
+
+    assert!(tool.is_long_running());
+}
+
+#[test]
 fn function_tool_converts_panic_to_result_error() {
     let tool = FunctionTool::new("panic_tool", "Panics.", |_, _| -> Result<Value> {
         panic!("boom")
