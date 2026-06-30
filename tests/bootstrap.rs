@@ -1,4 +1,4 @@
-use rAgent::{Error, Result, agent, content, event, llm_agent, model, runner, session, tool};
+use r_agent::{Error, Result, agent, content, event, llm_agent, model, runner, session, tool};
 
 #[test]
 fn crate_exports_bootstrap_modules_and_result_alias() {
