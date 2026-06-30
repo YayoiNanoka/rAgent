@@ -350,15 +350,15 @@
 
 ## v0.17 Tool Confirmation
 
-- [ ] 定义 confirmation 数据结构。
-- [ ] tool 支持声明是否需要确认。
-- [ ] tool run 时可以请求确认。
-- [ ] event actions 记录 requested confirmations。
-- [ ] 用户确认后可以恢复执行对应 tool call。
-- [ ] 写测试覆盖：
-  - [ ] tool 请求确认时不执行真实动作
-  - [ ] 用户拒绝时返回 rejected
-  - [ ] 用户确认后继续执行
+- [x] 定义 confirmation 数据结构。
+- [x] tool 支持声明是否需要确认。
+- [x] tool run 时可以请求确认。
+- [x] event actions 记录 requested confirmations。
+- [x] 用户确认后可以恢复执行对应 tool call。
+- [x] 写测试覆盖：
+  - [x] tool 请求确认时不执行真实动作
+  - [x] 用户拒绝时返回 rejected
+  - [x] 用户确认后继续执行
 
 ## v0.18 Long Running Tool
 

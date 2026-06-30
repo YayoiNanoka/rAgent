@@ -13,7 +13,7 @@ use crate::{
         find_agent,
     },
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
-    content::{Content, Role},
+    content::Content,
     event::{Event, EventActions},
     memory::{InMemoryMemoryService, MemoryFacade, MemoryService},
     plugin::PluginManager,
@@ -232,7 +232,7 @@ impl<S: SessionService> Runner<S> {
                 author: "user".to_string(),
                 timestamp: SystemTime::now(),
                 content: Some(Content {
-                    role: Role::User,
+                    role: user_input.role.clone(),
                     parts: user_input.parts.clone(),
                 }),
                 actions: EventActions::default(),
@@ -375,7 +375,7 @@ impl<S: SessionService> Runner<S> {
             author: "user".to_string(),
             timestamp: SystemTime::now(),
             content: Some(Content {
-                role: Role::User,
+                role: user_input.role.clone(),
                 parts: user_input.parts.clone(),
             }),
             actions: EventActions::default(),

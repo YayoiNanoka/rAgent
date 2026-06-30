@@ -11,8 +11,10 @@ use r_agent::{
 fn context() -> ToolContext {
     ToolContext {
         invocation_id: "invocation-1".to_string(),
+        tool_call_id: Some("call-1".to_string()),
         session_snapshot: Session::new("demo_app", "user-1", "session-1"),
         actions: Default::default(),
+        confirmation: None,
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),
     }

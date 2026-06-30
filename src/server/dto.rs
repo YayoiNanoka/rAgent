@@ -6,6 +6,7 @@ use std::{collections::HashMap, time::SystemTime};
 use crate::{
     content::{Content, Part, Role, ToolCall, ToolResponse},
     event::{Event, EventActions},
+    tool::ToolConfirmation,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +50,7 @@ pub enum PartDto {
 pub struct EventActionsDto {
     pub state_delta: serde_json::Map<String, Value>,
     pub artifact_delta: HashMap<String, i64>,
+    pub requested_tool_confirmations: HashMap<String, ToolConfirmation>,
     pub transfer_to_agent: Option<String>,
     pub skip_summarization: bool,
 }
@@ -120,6 +122,7 @@ impl EventActionsDto {
         Self {
             state_delta: actions.state_delta.clone(),
             artifact_delta: actions.artifact_delta.clone(),
+            requested_tool_confirmations: actions.requested_tool_confirmations.clone(),
             transfer_to_agent: actions.transfer_to_agent.clone(),
             skip_summarization: actions.skip_summarization,
         }

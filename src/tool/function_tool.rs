@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::{Error, Result};
 
 use super::{
-    Tool, ToolContext,
+    Tool, ToolConfirmation, ToolContext,
     schema::{normalize_tool_result, validate_input_schema},
 };
 
@@ -17,6 +17,7 @@ pub struct FunctionTool<F> {
     description: String,
     input_schema: Option<Value>,
     output_schema: Option<Value>,
+    confirmation_hint: Option<String>,
     handler: F,
 }
 
@@ -30,6 +31,7 @@ where
             description: description.into(),
             input_schema: None,
             output_schema: None,
+            confirmation_hint: None,
             handler,
         }
     }
@@ -41,6 +43,11 @@ where
 
     pub fn with_output_schema(mut self, schema: Value) -> Self {
         self.output_schema = Some(schema);
+        self
+    }
+
+    pub fn with_confirmation(mut self, hint: impl Into<String>) -> Self {
+        self.confirmation_hint = Some(hint.into());
         self
     }
 }
@@ -65,8 +72,25 @@ where
         self.output_schema.as_ref()
     }
 
+    fn confirmation(&self, args: &Value) -> Option<ToolConfirmation> {
+        self.confirmation_hint
+            .as_ref()
+            .map(|hint| ToolConfirmation::pending(hint.clone(), args.clone()))
+    }
+
     fn run(&self, ctx: &mut ToolContext, args: Value) -> Result<Value> {
         validate_input_schema(self.input_schema(), &args)?;
+
+        if let Some(hint) = &self.confirmation_hint {
+            if ctx
+                .confirmation
+                .as_ref()
+                .and_then(|confirmation| confirmation.confirmed)
+                != Some(true)
+            {
+                ctx.request_confirmation(hint.clone(), args.clone())?;
+            }
+        }
 
         let result =
             catch_unwind(AssertUnwindSafe(|| (self.handler)(ctx, args))).map_err(|payload| {

@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     sync::atomic::{AtomicU64, Ordering},
     time::SystemTime,
 };
@@ -12,7 +13,11 @@ use crate::{
     event::{Event, EventActions},
     model::{LlmRequest, LlmResponse, Model},
     session::Session,
-    tool::{TRANSFER_TO_AGENT_TOOL_NAME, Tool, ToolContext, ToolDeclaration, TransferToAgentTool},
+    tool::{
+        REQUEST_CONFIRMATION_TOOL_NAME, TRANSFER_TO_AGENT_TOOL_NAME, Tool, ToolConfirmation,
+        ToolContext, ToolDeclaration, TransferToAgentTool, confirmation_request_args,
+        original_tool_call_from_confirmation_args, tool_confirmation_from_request_args,
+    },
 };
 
 use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig};
@@ -29,6 +34,11 @@ pub struct LlmAgent {
     max_steps: usize,
     include_contents: IncludeContents,
     callbacks: LlmAgentCallbacks,
+}
+
+struct ConfirmedToolCall {
+    tool_call: ToolCall,
+    confirmation: ToolConfirmation,
 }
 
 impl LlmAgent {
@@ -180,11 +190,14 @@ impl LlmAgent {
         session_snapshot: &Session,
         tool: &dyn Tool,
         tool_call: &ToolCall,
+        confirmation: Option<ToolConfirmation>,
     ) -> Result<(serde_json::Value, EventActions)> {
         let mut tool_ctx = ToolContext {
             invocation_id: ctx.invocation_id.clone(),
+            tool_call_id: Some(tool_call.id.clone()),
             session_snapshot: session_snapshot.clone(),
             actions: EventActions::default(),
+            confirmation,
             artifacts: ctx.artifacts.clone(),
             memory: ctx.memory.clone(),
         };
@@ -236,6 +249,80 @@ impl LlmAgent {
         }
 
         Ok((result, tool_ctx.actions))
+    }
+
+    fn confirmation_request_event(
+        &self,
+        ctx: &InvocationContext,
+        tool_call: &ToolCall,
+        confirmation: ToolConfirmation,
+    ) -> Event {
+        let mut actions = EventActions::default();
+        actions
+            .requested_tool_confirmations
+            .insert(tool_call.id.clone(), confirmation.clone());
+        actions.skip_summarization = true;
+
+        Event {
+            id: next_id("confirmation-event"),
+            invocation_id: ctx.invocation_id.clone(),
+            branch: None,
+            author: self.name.clone(),
+            timestamp: SystemTime::now(),
+            content: Some(Content {
+                role: Role::Model,
+                parts: vec![Part::ToolCall(ToolCall {
+                    id: format!("confirmation-{}", tool_call.id),
+                    name: REQUEST_CONFIRMATION_TOOL_NAME.to_string(),
+                    args: confirmation_request_args(&confirmation, tool_call),
+                })],
+            }),
+            actions,
+            partial: false,
+        }
+    }
+
+    fn tool_response_event(
+        &self,
+        ctx: &InvocationContext,
+        tool_name: String,
+        call_id: String,
+        result: serde_json::Value,
+        actions: EventActions,
+    ) -> Event {
+        Event {
+            id: next_id("tool-event"),
+            invocation_id: ctx.invocation_id.clone(),
+            branch: None,
+            author: tool_name.clone(),
+            timestamp: SystemTime::now(),
+            content: Some(Content {
+                role: Role::Tool,
+                parts: vec![Part::ToolResponse(ToolResponse {
+                    call_id,
+                    name: tool_name,
+                    result,
+                })],
+            }),
+            actions,
+            partial: false,
+        }
+    }
+
+    fn rejected_tool_response_event(&self, ctx: &InvocationContext, tool_call: &ToolCall) -> Event {
+        self.tool_response_event(
+            ctx,
+            tool_call.name.clone(),
+            tool_call.id.clone(),
+            serde_json::json!({
+                "status": "rejected",
+                "error": {
+                    "code": "confirmation_rejected",
+                    "message": "tool call rejected by user"
+                }
+            }),
+            EventActions::default(),
+        )
     }
 
     fn event_from_content(&self, ctx: &InvocationContext, content: Content) -> Event {
@@ -297,9 +384,47 @@ impl Agent for LlmAgent {
 
         let max_steps = self.max_steps.max(1);
         let mut session_snapshot = ctx.session_snapshot.clone();
+        let mut resumed_confirmation = confirmed_tool_call_from_session(&session_snapshot);
         let mut events = Vec::new();
 
         for _ in 0..max_steps {
+            if let Some(confirmed_tool_call) = resumed_confirmation.take() {
+                let tool_call = confirmed_tool_call.tool_call;
+                let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
+                    self.rejected_tool_response_event(&ctx, &tool_call)
+                } else {
+                    let tool = self
+                        .tool_for_name(&tool_call.name)
+                        .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                    let (result, actions) = self.run_tool_with_callbacks(
+                        &ctx,
+                        &session_snapshot,
+                        tool,
+                        &tool_call,
+                        Some(confirmed_tool_call.confirmation),
+                    )?;
+                    self.tool_response_event(
+                        &ctx,
+                        tool.name().to_string(),
+                        tool_call.id.clone(),
+                        result,
+                        actions,
+                    )
+                };
+
+                let state_delta = tool_event.actions.state_delta.clone();
+                session_snapshot.state.extend(state_delta);
+                session_snapshot.events.push(tool_event.clone());
+                let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                events.push(tool_event);
+
+                if should_transfer {
+                    return Ok(events);
+                }
+
+                continue;
+            }
+
             let request = self.build_request(&ctx, &session_snapshot)?;
             let responses = self.generate_stream_with_callbacks(&ctx, request)?;
 
@@ -332,26 +457,29 @@ impl Agent for LlmAgent {
                     let tool = self
                         .tool_for_name(&tool_call.name)
                         .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
-                    let (result, actions) =
-                        self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
+                    if let Some(confirmation) = tool.confirmation(&tool_call.args) {
+                        let confirmation_event =
+                            self.confirmation_request_event(&ctx, &tool_call, confirmation);
+                        session_snapshot.events.push(confirmation_event.clone());
+                        events.push(confirmation_event);
+                        return Ok(events);
+                    }
+
+                    let (result, actions) = self.run_tool_with_callbacks(
+                        &ctx,
+                        &session_snapshot,
+                        tool,
+                        &tool_call,
+                        None,
+                    )?;
                     let state_delta = actions.state_delta.clone();
-                    let tool_event = Event {
-                        id: next_id("tool-event"),
-                        invocation_id: ctx.invocation_id.clone(),
-                        branch: None,
-                        author: tool.name().to_string(),
-                        timestamp: SystemTime::now(),
-                        content: Some(Content {
-                            role: Role::Tool,
-                            parts: vec![Part::ToolResponse(ToolResponse {
-                                call_id: tool_call.id,
-                                name: tool.name().to_string(),
-                                result,
-                            })],
-                        }),
+                    let tool_event = self.tool_response_event(
+                        &ctx,
+                        tool.name().to_string(),
+                        tool_call.id,
+                        result,
                         actions,
-                        partial: false,
-                    };
+                    );
 
                     session_snapshot.state.extend(state_delta);
                     session_snapshot.events.push(tool_event.clone());
@@ -384,9 +512,48 @@ impl Agent for LlmAgent {
 
             let max_steps = self.max_steps.max(1);
             let mut session_snapshot = ctx.session_snapshot.clone();
+            let mut resumed_confirmation = confirmed_tool_call_from_session(&session_snapshot);
             let mut events = Vec::new();
 
             for _ in 0..max_steps {
+                if let Some(confirmed_tool_call) = resumed_confirmation.take() {
+                    let tool_call = confirmed_tool_call.tool_call;
+                    let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
+                        self.rejected_tool_response_event(&ctx, &tool_call)
+                    } else {
+                        let tool = self
+                            .tool_for_name(&tool_call.name)
+                            .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                        let (result, actions) = self.run_tool_with_callbacks(
+                            &ctx,
+                            &session_snapshot,
+                            tool,
+                            &tool_call,
+                            Some(confirmed_tool_call.confirmation),
+                        )?;
+                        self.tool_response_event(
+                            &ctx,
+                            tool.name().to_string(),
+                            tool_call.id.clone(),
+                            result,
+                            actions,
+                        )
+                    };
+
+                    let state_delta = tool_event.actions.state_delta.clone();
+                    session_snapshot.state.extend(state_delta);
+                    session_snapshot.events.push(tool_event.clone());
+                    let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                    events.push(tool_event.clone());
+                    yield tool_event;
+
+                    if should_transfer {
+                        return;
+                    }
+
+                    continue;
+                }
+
                 let mut request = self.build_request(&ctx, &session_snapshot)?;
                 let short_circuit_response =
                     if let Some(response) = ctx.plugin_manager.run_before_model(&ctx, &mut request)? {
@@ -477,26 +644,30 @@ impl Agent for LlmAgent {
                         let tool = self
                             .tool_for_name(&tool_call.name)
                             .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
-                        let (result, actions) =
-                            self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
+                        if let Some(confirmation) = tool.confirmation(&tool_call.args) {
+                            let confirmation_event =
+                                self.confirmation_request_event(&ctx, &tool_call, confirmation);
+                            session_snapshot.events.push(confirmation_event.clone());
+                            events.push(confirmation_event.clone());
+                            yield confirmation_event;
+                            return;
+                        }
+
+                        let (result, actions) = self.run_tool_with_callbacks(
+                            &ctx,
+                            &session_snapshot,
+                            tool,
+                            &tool_call,
+                            None,
+                        )?;
                         let state_delta = actions.state_delta.clone();
-                        let tool_event = Event {
-                            id: next_id("tool-event"),
-                            invocation_id: ctx.invocation_id.clone(),
-                            branch: None,
-                            author: tool.name().to_string(),
-                            timestamp: SystemTime::now(),
-                            content: Some(Content {
-                                role: Role::Tool,
-                                parts: vec![Part::ToolResponse(ToolResponse {
-                                    call_id: tool_call.id,
-                                    name: tool.name().to_string(),
-                                    result,
-                                })],
-                            }),
+                        let tool_event = self.tool_response_event(
+                            &ctx,
+                            tool.name().to_string(),
+                            tool_call.id,
+                            result,
                             actions,
-                            partial: false,
-                        };
+                        );
 
                         session_snapshot.state.extend(state_delta);
                         session_snapshot.events.push(tool_event.clone());
@@ -531,6 +702,84 @@ fn tool_calls_from_event(event: &Event) -> Vec<ToolCall> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn confirmed_tool_call_from_session(session: &Session) -> Option<ConfirmedToolCall> {
+    let mut requests = HashMap::new();
+    let mut responses = Vec::new();
+
+    for (index, event) in session.events.iter().enumerate() {
+        let Some(content) = &event.content else {
+            continue;
+        };
+
+        for part in &content.parts {
+            match part {
+                Part::ToolCall(call) if call.name == REQUEST_CONFIRMATION_TOOL_NAME => {
+                    let Some(original_tool_call) =
+                        original_tool_call_from_confirmation_args(&call.args)
+                    else {
+                        continue;
+                    };
+                    let Some(confirmation) = tool_confirmation_from_request_args(&call.args) else {
+                        continue;
+                    };
+                    requests.insert(call.id.clone(), (index, original_tool_call, confirmation));
+                }
+                Part::ToolResponse(response) if response.name == REQUEST_CONFIRMATION_TOOL_NAME => {
+                    if let Some(confirmed) = response
+                        .result
+                        .get("confirmed")
+                        .and_then(serde_json::Value::as_bool)
+                    {
+                        responses.push((index, response.call_id.clone(), confirmed));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    for (response_index, confirmation_call_id, confirmed) in responses.into_iter().rev() {
+        let Some((_, original_tool_call, confirmation)) = requests.get(&confirmation_call_id)
+        else {
+            continue;
+        };
+
+        if has_tool_response_after(session, &original_tool_call.id, response_index) {
+            continue;
+        }
+
+        return Some(ConfirmedToolCall {
+            tool_call: original_tool_call.clone(),
+            confirmation: confirmation.clone().resolved(confirmed),
+        });
+    }
+
+    None
+}
+
+fn has_tool_response_after(session: &Session, call_id: &str, after_index: usize) -> bool {
+    session
+        .events
+        .iter()
+        .enumerate()
+        .skip(after_index + 1)
+        .any(|(_, event)| {
+            event
+                .content
+                .as_ref()
+                .map(|content| {
+                    content.parts.iter().any(|part| match part {
+                        Part::ToolResponse(response) => {
+                            response.name != REQUEST_CONFIRMATION_TOOL_NAME
+                                && response.call_id == call_id
+                        }
+                        _ => false,
+                    })
+                })
+                .unwrap_or(false)
+        })
 }
 
 fn render_state_template(template: &str, session_snapshot: &Session) -> Result<String> {

@@ -468,7 +468,7 @@ app_name + user_id -> memory entries
 
 ## tool 模块
 
-`tool` 模块描述“模型可以调用什么能力”。当前先实现最小可执行工具，不实现完整 Toolset、权限和确认系统。
+`tool` 模块描述“模型可以调用什么能力”。当前先实现单 agent tool list、函数工具、tool schema、tool confirmation 和 transfer tool，不实现完整 Toolset / 权限系统。
 
 ### Tool
 
@@ -479,19 +479,24 @@ pub trait Tool {
     fn input_schema(&self) -> Option<&serde_json::Value>;
     fn output_schema(&self) -> Option<&serde_json::Value>;
     fn is_long_running(&self) -> bool;
+    fn confirmation(&self, args: &serde_json::Value) -> Option<ToolConfirmation>;
     fn run(&self, ctx: &mut ToolContext, args: serde_json::Value) -> Result<serde_json::Value>;
 }
 ```
 
 当前 `Tool` 直接挂在 `LlmAgentConfig.tools` 下。也就是说，第一版里 agent 的 tool list 就是该 agent 暴露给模型的工具边界。
 
+`confirmation` 默认返回 `None`。如果工具返回 `Some(ToolConfirmation)`，`LlmAgent` 会先生成确认请求事件，而不是立即执行真实工具动作。
+
 ### ToolContext
 
 ```rust
 pub struct ToolContext {
     pub invocation_id: String,
+    pub tool_call_id: Option<String>,
     pub session_snapshot: Session,
     pub actions: EventActions,
+    pub confirmation: Option<ToolConfirmation>,
     pub artifacts: ArtifactFacade,
     pub memory: MemoryFacade,
 }
@@ -502,6 +507,8 @@ pub struct ToolContext {
 工具也可以通过 `save_artifact` 保存运行产物。保存成功后，`ToolContext` 会自动把 artifact 版本记录到 `actions.artifact_delta`。
 
 工具可以通过 `search_memory` 搜索当前 app/user 范围内的长期记忆。`LoadMemoryTool` 就是基于这个能力实现的内置工具。
+
+工具可以调用 `request_confirmation` 请求用户确认。该方法会把确认请求写入 `actions.requested_tool_confirmations`，并返回 confirmation-required 错误，让上层暂停真实工具执行。
 
 ### FunctionTool
 
@@ -533,6 +540,32 @@ let tool = FunctionTool::new("get_weather", "Gets weather for a city.", |_, args
 - 根据 input schema 做最小参数校验。
 - 把 handler panic 转换成 `Result::Err`。
 - 把非 object 返回值包装成 `{ "result": value }`。
+- 通过 `with_confirmation` 声明执行前需要用户确认。
+
+### Tool confirmation
+
+`ToolConfirmation` 描述一次工具确认请求：
+
+```rust
+pub struct ToolConfirmation {
+    pub hint: String,
+    pub confirmed: Option<bool>,
+    pub payload: serde_json::Value,
+}
+```
+
+当前确认流程：
+
+```text
+Model -> 原始 ToolCall
+LlmAgent -> adk_request_confirmation ToolCall
+User/Client -> adk_request_confirmation ToolResponse { confirmed: true/false }
+LlmAgent -> 恢复原始 ToolCall，或返回 rejected ToolResponse
+```
+
+确认请求使用特殊工具名 `adk_request_confirmation`。这个名字不会作为普通业务工具暴露给模型，而是 ADK 内部用来把“等待用户确认”表达成标准 `ToolCall` / `ToolResponse` history。
+
+确认请求 event 会写入 `EventActions.requested_tool_confirmations`，key 是原始 `ToolCall.id`。用户确认后，`LlmAgent` 从 session history 中找到对应 confirmation response，再恢复原始 tool call 执行。用户拒绝时不会执行真实工具动作，而是生成结构化 rejected tool response。
 
 ### Tool schema
 
@@ -628,6 +661,8 @@ partial: false  "上海现在 30 度。"
 ```rust
 pub struct EventActions {
     pub state_delta: Map<String, Value>,
+    pub artifact_delta: HashMap<String, i64>,
+    pub requested_tool_confirmations: HashMap<String, ToolConfirmation>,
     pub transfer_to_agent: Option<String>,
     pub skip_summarization: bool,
 }
@@ -636,6 +671,8 @@ pub struct EventActions {
 字段含义：
 
 - `state_delta`：事件对 session state 的修改。v0.2 `append_event` 会合并它。
+- `artifact_delta`：事件保存 artifact 后记录的 artifact 版本变化。
+- `requested_tool_confirmations`：事件请求用户确认的工具调用。
 - `transfer_to_agent`：当前事件请求把控制权转交给目标 agent。
 - `skip_summarization`：表示这个 event 可以直接视为最终事件，不需要再交给模型总结。
 
