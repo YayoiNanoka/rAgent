@@ -3,9 +3,11 @@ use std::{
     time::SystemTime,
 };
 
+use futures_util::StreamExt;
+
 use crate::{
     Error, Result,
-    agent::{Agent, InvocationContext},
+    agent::{Agent, AsyncEventStream, InvocationContext},
     content::{Content, Part, Role, ToolCall, ToolResponse},
     event::{Event, EventActions},
     model::{LlmRequest, LlmResponse, Model},
@@ -364,6 +366,153 @@ impl Agent for LlmAgent {
         }
 
         Err(Error::msg("max tool steps exceeded"))
+    }
+
+    fn run_async_stream(&self, ctx: InvocationContext) -> AsyncEventStream<'_> {
+        Box::pin(async_stream::try_stream! {
+            if let Some(content) = ctx.plugin_manager.run_before_agent(&ctx)? {
+                yield self.event_from_content(&ctx, content);
+                return;
+            }
+
+            for callback in &self.callbacks.before_agent {
+                if let Some(content) = callback(&ctx)? {
+                    yield self.event_from_content(&ctx, content);
+                    return;
+                }
+            }
+
+            let max_steps = self.max_steps.max(1);
+            let mut session_snapshot = ctx.session_snapshot.clone();
+            let mut events = Vec::new();
+
+            for _ in 0..max_steps {
+                let mut request = self.build_request(&ctx, &session_snapshot)?;
+                let short_circuit_response =
+                    if let Some(response) = ctx.plugin_manager.run_before_model(&ctx, &mut request)? {
+                        Some(response)
+                    } else {
+                        let mut response = None;
+                        for callback in &self.callbacks.before_model {
+                            if let Some(callback_response) = callback(&ctx, &mut request)? {
+                                response = Some(callback_response);
+                                break;
+                            }
+                        }
+                        response
+                    };
+
+                let mut responses = if let Some(response) = short_circuit_response {
+                    Box::pin(futures_util::stream::iter(vec![Ok(response)]))
+                } else {
+                    self.model.generate_async_stream(request.clone())
+                };
+
+                while let Some(response) = responses.next().await {
+                    let mut response = match response {
+                        Ok(response) => response,
+                        Err(err) => {
+                            if let Some(response) =
+                                ctx.plugin_manager.run_on_model_error(&ctx, &request, &err)?
+                            {
+                                response
+                            } else {
+                                let mut recovered = None;
+                                for callback in &self.callbacks.on_model_error {
+                                    if let Some(response) = callback(&ctx, &request, &err)? {
+                                        recovered = Some(response);
+                                        break;
+                                    }
+                                }
+
+                                recovered.ok_or(err)?
+                            }
+                        }
+                    };
+
+                    for callback in &self.callbacks.after_model {
+                        if let Some(replacement) = callback(&ctx, &request, &mut response)? {
+                            response = replacement;
+                        }
+                    }
+
+                    if let Some(replacement) =
+                        ctx.plugin_manager
+                            .run_after_model(&ctx, &request, &mut response)?
+                    {
+                        response = replacement;
+                    }
+
+                    let model_event = Event {
+                        id: next_id("llm-event"),
+                        invocation_id: ctx.invocation_id.clone(),
+                        branch: None,
+                        author: self.name.clone(),
+                        timestamp: SystemTime::now(),
+                        content: response.content,
+                        actions: EventActions::default(),
+                        partial: response.partial,
+                    };
+
+                    events.push(model_event.clone());
+                    yield model_event.clone();
+
+                    if model_event.partial {
+                        continue;
+                    }
+
+                    let tool_calls = tool_calls_from_event(&model_event);
+                    session_snapshot.events.push(model_event);
+
+                    if tool_calls.is_empty() {
+                        let existing_len = events.len();
+                        let after_events = self.finish_with_after_agent(&ctx, events)?;
+                        for event in after_events.into_iter().skip(existing_len) {
+                            yield event;
+                        }
+                        return;
+                    }
+
+                    for tool_call in tool_calls {
+                        let tool = self
+                            .tool_for_name(&tool_call.name)
+                            .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                        let (result, actions) =
+                            self.run_tool_with_callbacks(&ctx, &session_snapshot, tool, &tool_call)?;
+                        let state_delta = actions.state_delta.clone();
+                        let tool_event = Event {
+                            id: next_id("tool-event"),
+                            invocation_id: ctx.invocation_id.clone(),
+                            branch: None,
+                            author: tool.name().to_string(),
+                            timestamp: SystemTime::now(),
+                            content: Some(Content {
+                                role: Role::Tool,
+                                parts: vec![Part::ToolResponse(ToolResponse {
+                                    call_id: tool_call.id,
+                                    name: tool.name().to_string(),
+                                    result,
+                                })],
+                            }),
+                            actions,
+                            partial: false,
+                        };
+
+                        session_snapshot.state.extend(state_delta);
+                        session_snapshot.events.push(tool_event.clone());
+                        let should_transfer = tool_event.actions.transfer_to_agent.is_some();
+                        events.push(tool_event.clone());
+                        yield tool_event;
+
+                        if should_transfer {
+                            return;
+                        }
+                    }
+                }
+            }
+
+            Err(Error::msg("max tool steps exceeded"))?;
+        })
     }
 }
 

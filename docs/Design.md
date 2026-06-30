@@ -22,7 +22,7 @@ Content / Part
 - 功能小，但边界要能继续扩展。
 - 参考 Google ADK 的概念，不逐行翻译 Go 实现。
 - 内部数据结构优先保持 Rust idiomatic。
-- 暂时不引入 server、telemetry 等生产级复杂度。
+- server runtime 已提供最小 REST / SSE 能力；telemetry 等生产级能力后续再补。
 - 每个版本都必须有测试证明核心行为。
 
 ## 当前模块结构
@@ -47,6 +47,8 @@ src/
   llm_agent/
   plugin/
   runner/
+  server/
+  workflow/
 ```
 
 当前已经有实际数据结构的模块是：
@@ -62,6 +64,7 @@ src/
 - `llm_agent`：基于模型的最小 Agent 实现。
 - `tool`：可被模型调用的工具抽象和工具运行上下文。
 - `plugin`：全局插件接口和插件调度器。
+- `server`：基于 axum 的最小 REST / SSE runtime。
 - `error`：基础错误类型和 `Result<T>` 别名。
 
 ## content 模块
@@ -200,16 +203,17 @@ pub struct LlmResponse {
 ### Model
 
 ```rust
-pub trait Model {
+pub trait Model: Send + Sync {
     fn name(&self) -> &str;
     fn generate(&self, request: LlmRequest) -> Result<LlmResponse>;
     fn generate_stream(&self, request: LlmRequest) -> LlmResponseStream<'_>;
+    fn generate_async_stream(&self, request: LlmRequest) -> AsyncLlmResponseStream<'_>;
 }
 ```
 
 `Model` 是底层 LLM 的运行接口。`LlmAgent` 只依赖这个 trait，不关心具体模型来自哪个 provider。
 
-`generate_stream` 是同步 iterator-like 响应流接口。默认实现会调用 `generate` 并返回单个 final response；真实 streaming model 可以覆盖它并返回多个 partial/final response。
+`generate_stream` 是同步 iterator-like 响应流接口。`generate_async_stream` 是 async stream 接口，用于 server runtime 和真实 token streaming。默认 async 实现会包装同步 stream；真实 streaming model 可以覆盖它并返回多个 partial/final response。
 
 ### ModelConfig
 
@@ -237,6 +241,8 @@ r_agent: LlmRequest / Content / Part / ToolDeclaration
 - tool response message。
 - OpenAI-compatible 文本响应转 `Part::Text`。
 - OpenAI-compatible `tool_calls` 响应转 `Part::ToolCall`。
+- OpenAI-compatible streaming text delta 转 partial `LlmResponse`。
+- OpenAI-compatible streaming tool call arguments 在 adapter 内部聚合，final response 才暴露完整 tool call。
 - 从 `ModelConfig.base_url` 读取 API 地址。
 - 从 `ModelConfig.api_key_env` 指定的环境变量读取 API key。
 - 基础 HTTP status、transport、JSON 解析错误转换。
@@ -753,23 +759,23 @@ pub type State = HashMap<String, serde_json::Value>;
 `SessionService` 是会话存储接口：
 
 ```rust
-pub trait SessionService {
-    fn create(...);
+pub trait SessionService: Send + Sync {
+    fn create(&self, ...);
     fn get(...);
     fn list(...);
-    fn delete(...);
-    fn append_event(...);
+    fn delete(&self, ...);
+    fn append_event(&self, ...);
 }
 ```
 
-后续 `Runner` 应依赖这个 trait，而不是依赖某个具体存储实现。
+`Runner` 依赖这个 trait，而不是依赖某个具体存储实现。写操作使用 `&self`，具体 service 负责内部并发控制。
 
 ### InMemorySessionService
 
 `InMemorySessionService` 是 `SessionService` 的内存实现，内部使用：
 
 ```rust
-HashMap<SessionKey, Session>
+Arc<RwLock<HashMap<SessionKey, Session>>>
 ```
 
 `SessionKey` 由 `app_name`、`user_id`、`session_id` 组成，用来唯一定位一条 session。
@@ -807,16 +813,17 @@ pub struct InvocationContext {
 ### Agent
 
 ```rust
-pub trait Agent {
+pub trait Agent: Send + Sync {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
     fn sub_agents(&self) -> &[Box<dyn Agent>];
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
     fn run_stream(&self, ctx: InvocationContext) -> EventStream<'_>;
+    fn run_async_stream(&self, ctx: InvocationContext) -> AsyncEventStream<'_>;
 }
 ```
 
-`run_stream` 是同步 iterator-like 事件流接口，返回 `Iterator<Item = Result<Event>>`。`run` 是兼容 API，默认收集 `run_stream` 的结果并返回 `Vec<Event>`。
+`run_stream` 是同步 iterator-like 事件流接口，返回 `Iterator<Item = Result<Event>>`。`run_async_stream` 是 async stream 接口，用于 server SSE 和真实模型 streaming。`run` 是兼容 API，默认收集事件结果并返回 `Vec<Event>`。
 
 `find_agent(root, name)` 会从 agent tree 中按名称递归查找 agent。`Runner` 使用它处理 agent transfer 和 session history 续跑。
 
@@ -854,7 +861,7 @@ pub struct LlmAgentConfig {
 1. 执行 plugin before_agent，然后执行 agent callbacks
 2. 从 ctx.session_snapshot.events 构造 LlmRequest
 3. 执行 plugin before_model，然后执行 model callbacks
-4. 调用 model.generate_stream(request)，或由 callback 短路返回 LlmResponse
+4. 同步路径调用 model.generate_stream(request)，async 路径调用 model.generate_async_stream(request)，或由 callback 短路返回 LlmResponse
 5. 执行 model error / after model 的 plugin 和 callbacks
 6. 把每个 LlmResponse 包装成 model event
 7. 如果模型返回 tool call，则执行 plugin/tool callbacks 和 tool.run
@@ -944,9 +951,11 @@ pub struct Runner<S: SessionService> {
 
 `session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service` 和 `memory_service` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
 
-### Runner::run
+### Runner::run / run_async_stream
 
 当前 `Runner::run` 是非 streaming 兼容 API，内部会收集 `Runner::run_stream` 的结果。`Runner::run_stream` 返回同步 iterator-like `EventStream`。
+
+`Runner::run_async_stream` 是 async 事件流接口。它会在运行过程中逐个 yield event，partial event 只输出不持久化，final event 会写入 session。server SSE 使用这个接口输出 Event-based SSE。
 
 当前主流程：
 
@@ -956,7 +965,7 @@ pub struct Runner<S: SessionService> {
 3. 执行 plugin on_user_message，允许修改用户输入
 4. 把用户输入包装成 user event，执行 plugin on_event 后写入 session
 5. 执行 plugin before_run，允许提前返回
-6. 根据 session history 选择当前要运行的 agent 并调用 agent.run_stream(ctx)
+6. 根据 session history 选择当前要运行的 agent，同步路径调用 agent.run_stream(ctx)，async 路径调用 agent.run_async_stream(ctx)
 7. agent 返回的 event 先执行 plugin on_event，再持久化非 partial event
 8. 如果 event.actions.transfer_to_agent 指向目标 agent，则继续运行该 agent
 9. 执行 plugin after_run，返回本轮 events
@@ -973,6 +982,56 @@ pub enum StreamingMode {
 }
 ```
 
-当前 `StreamingMode` 是运行配置的预留字段。内部事件流使用同步 iterator 实现，还没有引入 async runtime。后续 Server Runtime / SSE 会基于 `run_stream` 输出事件。
+当前 `StreamingMode` 是运行配置字段。SSE server 路径使用 `run_async_stream` 输出事件。
 
 session history 续跑规则当前很简单：Runner 倒序查看 session events，优先使用最近的 `transfer_to_agent` 目标；否则使用最近一个能在 agent tree 中找到的非 user event author；都找不到时回到 root agent。
+
+## server 模块
+
+`server` 模块提供基于 `axum` 的最小 HTTP runtime。
+
+### DTO
+
+server 层使用独立 DTO，不直接把内部结构原样暴露给 HTTP API：
+
+```text
+CreateSessionRequest
+SendMessageRequest
+ContentDto
+PartDto
+EventActionsDto
+EventResponse
+```
+
+`EventResponse.timestamp` 使用 RFC3339 字符串表示。
+
+### REST API
+
+当前提供：
+
+```text
+POST /sessions
+POST /messages
+GET  /sessions/:user_id/:session_id/events
+POST /messages/stream
+```
+
+`POST /messages` 返回本轮 event list。`POST /messages/stream` 返回 SSE。
+
+### Event-based SSE
+
+SSE 使用 event-based 格式，每个 frame 对应一个 `EventResponse`：
+
+```text
+event: event
+data: <EventResponse JSON>
+```
+
+错误使用：
+
+```text
+event: error
+data: {"error":"..."}
+```
+
+SSE 会输出 partial 和 final event。partial event 不写入 session，final event 写入 session。

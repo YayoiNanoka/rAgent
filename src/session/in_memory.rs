@@ -1,26 +1,20 @@
-use std::{collections::HashMap, sync::RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 use crate::{Error, Result, event::Event};
 
 use super::{Session, SessionService};
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct InMemorySessionService {
-    sessions: RwLock<HashMap<SessionKey, Session>>,
+    sessions: Arc<RwLock<HashMap<SessionKey, Session>>>,
 }
 
 impl InMemorySessionService {
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-impl Clone for InMemorySessionService {
-    fn clone(&self) -> Self {
-        let sessions = self.sessions.read().expect("session lock poisoned").clone();
-        Self {
-            sessions: RwLock::new(sessions),
-        }
     }
 }
 

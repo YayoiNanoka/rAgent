@@ -4,9 +4,14 @@ use std::{
     time::SystemTime,
 };
 
+use futures_util::StreamExt;
+
 use crate::{
     Error, Result,
-    agent::{Agent, EventStream, InvocationContext, event_stream_from_result, find_agent},
+    agent::{
+        Agent, AsyncEventStream, EventStream, InvocationContext, event_stream_from_result,
+        find_agent,
+    },
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::{Content, Role},
     event::{Event, EventActions},
@@ -152,6 +157,177 @@ impl<S: SessionService> Runner<S> {
         _config: RunConfig,
     ) -> EventStream<'static> {
         event_stream_from_result(self.run_events(user_id, session_id, user_input))
+    }
+
+    pub async fn run_async(
+        &self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+    ) -> Result<Vec<Event>> {
+        self.run_async_stream(user_id, session_id, user_input)
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect()
+    }
+
+    pub fn run_async_stream(
+        &self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+    ) -> AsyncEventStream<'_> {
+        self.run_async_stream_with_config(user_id, session_id, user_input, RunConfig::default())
+    }
+
+    pub fn run_async_stream_with_config(
+        &self,
+        user_id: &str,
+        session_id: &str,
+        user_input: Content,
+        _config: RunConfig,
+    ) -> AsyncEventStream<'_> {
+        let user_id = user_id.to_string();
+        let session_id = session_id.to_string();
+
+        Box::pin(async_stream::try_stream! {
+            let mut user_input = user_input;
+            if self
+                .session_service
+                .get(&self.app_name, &user_id, &session_id)
+                .is_err()
+            {
+                if self.auto_create_session {
+                    self.session_service
+                        .create(&self.app_name, &user_id, &session_id)?;
+                } else {
+                    self.session_service
+                        .get(&self.app_name, &user_id, &session_id)?;
+                }
+            }
+
+            let invocation_id = next_id("invocation");
+            let session_snapshot = self
+                .session_service
+                .get(&self.app_name, &user_id, &session_id)?;
+            let agent_name = self.agent_name_to_run(&session_snapshot);
+            let mut run_ctx = self.invocation_context(
+                &user_id,
+                &session_id,
+                &invocation_id,
+                session_snapshot,
+                &agent_name,
+                user_input.clone(),
+            );
+
+            self.plugin_manager
+                .run_on_user_message(&run_ctx, &mut user_input)?;
+            run_ctx.user_input = user_input.clone();
+
+            let mut user_event = Event {
+                id: next_id("event"),
+                invocation_id: invocation_id.clone(),
+                branch: None,
+                author: "user".to_string(),
+                timestamp: SystemTime::now(),
+                content: Some(Content {
+                    role: Role::User,
+                    parts: user_input.parts.clone(),
+                }),
+                actions: EventActions::default(),
+                partial: false,
+            };
+
+            self.plugin_manager
+                .run_on_event(&run_ctx, &mut user_event)?;
+            self.session_service.append_event(
+                &self.app_name,
+                &user_id,
+                &session_id,
+                user_event.clone(),
+            )?;
+            let mut events = vec![user_event.clone()];
+            yield user_event;
+
+            let session_snapshot = self
+                .session_service
+                .get(&self.app_name, &user_id, &session_id)?;
+            let mut agent_name = self.agent_name_to_run(&session_snapshot);
+            run_ctx = self.invocation_context(
+                &user_id,
+                &session_id,
+                &invocation_id,
+                session_snapshot,
+                &agent_name,
+                user_input.clone(),
+            );
+
+            if let Some(content) = self.plugin_manager.run_before_run(&run_ctx)? {
+                let mut early_event = self.event_from_content(&invocation_id, &agent_name, content);
+                self.plugin_manager
+                    .run_on_event(&run_ctx, &mut early_event)?;
+                self.session_service.append_event(
+                    &self.app_name,
+                    &user_id,
+                    &session_id,
+                    early_event.clone(),
+                )?;
+
+                events.push(early_event.clone());
+                yield early_event;
+                self.plugin_manager.run_after_run(&run_ctx, &events)?;
+                return;
+            }
+
+            loop {
+                let session_snapshot = self
+                    .session_service
+                    .get(&self.app_name, &user_id, &session_id)?;
+                let ctx = self.invocation_context(
+                    &user_id,
+                    &session_id,
+                    &invocation_id,
+                    session_snapshot,
+                    &agent_name,
+                    user_input.clone(),
+                );
+
+                let agent = find_agent(self.root_agent.as_ref(), &agent_name)
+                    .ok_or_else(|| Error::msg(format!("agent not found: {agent_name}")))?;
+                let mut stream = agent.run_async_stream(ctx.clone());
+                let mut processed_events = Vec::new();
+
+                while let Some(event) = stream.next().await {
+                    let mut event = event?;
+                    self.plugin_manager.run_on_event(&ctx, &mut event)?;
+                    if !event.partial {
+                        self.session_service.append_event(
+                            &self.app_name,
+                            &user_id,
+                            &session_id,
+                            event.clone(),
+                        )?;
+                    }
+                    processed_events.push(event.clone());
+                    events.push(event.clone());
+                    yield event;
+                }
+
+                let transfer_to_agent = last_transfer_target(&processed_events);
+                let Some(next_agent_name) = transfer_to_agent else {
+                    break;
+                };
+
+                if find_agent(self.root_agent.as_ref(), &next_agent_name).is_none() {
+                    Err(Error::msg(format!("agent not found: {next_agent_name}")))?;
+                }
+
+                agent_name = next_agent_name;
+            }
+
+            self.plugin_manager.run_after_run(&run_ctx, &events)?;
+        })
     }
 
     fn run_events(

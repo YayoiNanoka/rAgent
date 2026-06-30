@@ -4,7 +4,7 @@ use axum::{
     response::sse::{Event as SseEvent, Sse},
     routing::{get, post},
 };
-use futures_util::stream;
+use futures_util::StreamExt;
 use serde::Serialize;
 use serde_json::json;
 use std::convert::Infallible;
@@ -92,22 +92,21 @@ async fn stream_message<S>(
 where
     S: SessionService + 'static,
 {
-    let events = state
-        .runner
-        .run_stream(
-            &request.user_id,
-            &request.session_id,
-            request.message.into_content(),
-        )
-        .collect::<Vec<_>>();
+    let runner = std::sync::Arc::clone(&state.runner);
+    let user_id = request.user_id;
+    let session_id = request.session_id;
+    let user_input = request.message.into_content();
 
-    let stream = stream::iter(events.into_iter().map(|event| {
-        let sse = match event {
-            Ok(event) => event_sse(EventResponse::from_event(&event)),
-            Err(err) => error_sse(err.to_string()),
-        };
-        Ok::<_, Infallible>(sse)
-    }));
+    let stream = async_stream::stream! {
+        let mut events = runner.run_async_stream(&user_id, &session_id, user_input);
+        while let Some(event) = events.next().await {
+            let sse = match event {
+                Ok(event) => event_sse(EventResponse::from_event(&event)),
+                Err(err) => error_sse(err.to_string()),
+            };
+            yield Ok::<_, Infallible>(sse);
+        }
+    };
 
     Sse::new(stream)
 }

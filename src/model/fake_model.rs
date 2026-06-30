@@ -5,7 +5,7 @@ use std::{
 
 use crate::Result;
 
-use super::{LlmRequest, LlmResponse, LlmResponseStream, Model};
+use super::{AsyncLlmResponseStream, LlmRequest, LlmResponse, LlmResponseStream, Model};
 
 #[derive(Clone)]
 pub struct FakeModel {
@@ -97,13 +97,42 @@ impl Model for FakeModel {
             .lock()
             .expect("fake model lock poisoned")
             .push(request);
-        let responses = self
+        let responses = drain_stream_turn(&self.stream_responses);
+        Box::new(responses.into_iter())
+    }
+
+    fn generate_async_stream(&self, request: LlmRequest) -> AsyncLlmResponseStream<'_> {
+        if self
             .stream_responses
             .lock()
             .expect("fake model lock poisoned")
-            .drain(..)
-            .map(Ok)
-            .collect::<Vec<_>>();
-        Box::new(responses.into_iter())
+            .is_empty()
+        {
+            return Box::pin(futures_util::stream::once(
+                async move { self.generate(request) },
+            ));
+        }
+
+        self.requests
+            .lock()
+            .expect("fake model lock poisoned")
+            .push(request);
+        let responses = drain_stream_turn(&self.stream_responses);
+        Box::pin(futures_util::stream::iter(responses))
     }
+}
+
+fn drain_stream_turn(responses: &Arc<Mutex<VecDeque<LlmResponse>>>) -> Vec<Result<LlmResponse>> {
+    let mut responses = responses.lock().expect("fake model lock poisoned");
+    let mut turn = Vec::new();
+
+    while let Some(response) = responses.pop_front() {
+        let is_final = !response.partial;
+        turn.push(Ok(response));
+        if is_final {
+            break;
+        }
+    }
+
+    turn
 }

@@ -1,6 +1,6 @@
 use crate::{Result, event::Event};
 
-use super::{EventStream, InvocationContext, event_stream_from_result};
+use super::{AsyncEventStream, EventStream, InvocationContext, event_stream_from_result};
 
 pub trait Agent: Send + Sync {
     fn name(&self) -> &str;
@@ -15,6 +15,11 @@ pub trait Agent: Send + Sync {
 
     fn run_stream(&self, ctx: InvocationContext) -> EventStream<'_> {
         event_stream_from_result(self.run(ctx))
+    }
+
+    fn run_async_stream(&self, ctx: InvocationContext) -> AsyncEventStream<'_> {
+        let events = self.run_stream(ctx).collect::<Vec<_>>();
+        Box::pin(futures_util::stream::iter(events))
     }
 }
 

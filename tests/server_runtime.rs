@@ -1,5 +1,5 @@
 use axum::{
-    body::Body,
+    body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
 use r_agent::{
@@ -128,6 +128,32 @@ async fn list_session_events_endpoint_returns_persisted_events() {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
+#[tokio::test]
+async fn stream_message_endpoint_returns_event_based_sse() {
+    let app = streaming_test_app();
+    let body = message_body();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/messages/stream")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = String::from_utf8(body.to_vec()).unwrap();
+
+    assert!(body.contains("event: event"));
+    assert!(body.contains("\"partial\":true"));
+    assert!(body.contains("\"partial\":false"));
+}
+
 fn test_app() -> axum::Router {
     let agent = CustomAgent::new("echo", "echo agent", |ctx: InvocationContext| {
         Ok(vec![Event {
@@ -143,6 +169,46 @@ fn test_app() -> axum::Router {
             actions: EventActions::default(),
             partial: false,
         }])
+    });
+    let runner = Runner::new(
+        "test_app",
+        Box::new(agent),
+        InMemorySessionService::new(),
+        true,
+    );
+    router(ServerState::new(runner))
+}
+
+fn streaming_test_app() -> axum::Router {
+    let agent = CustomAgent::new("streamer", "streaming agent", |ctx: InvocationContext| {
+        Ok(vec![
+            Event {
+                id: "partial-event".to_string(),
+                invocation_id: ctx.invocation_id.clone(),
+                branch: None,
+                author: ctx.agent_name.clone(),
+                timestamp: SystemTime::UNIX_EPOCH,
+                content: Some(Content {
+                    role: Role::Model,
+                    parts: vec![Part::Text("hel".to_string())],
+                }),
+                actions: EventActions::default(),
+                partial: true,
+            },
+            Event {
+                id: "final-event".to_string(),
+                invocation_id: ctx.invocation_id.clone(),
+                branch: None,
+                author: ctx.agent_name.clone(),
+                timestamp: SystemTime::UNIX_EPOCH,
+                content: Some(Content {
+                    role: Role::Model,
+                    parts: vec![Part::Text("hello".to_string())],
+                }),
+                actions: EventActions::default(),
+                partial: false,
+            },
+        ])
     });
     let runner = Runner::new(
         "test_app",

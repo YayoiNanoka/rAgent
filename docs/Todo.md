@@ -326,16 +326,27 @@
 
 ## v0.16 Server Runtime
 
-- [ ] 实现最小 HTTP server。
-- [ ] 提供创建 session API。
-- [ ] 提供发送 message API。
-- [ ] 提供获取 session events API。
-- [ ] 支持 SSE 输出 event stream。
-- [ ] 增加一个 web / REST 示例。
-- [ ] 写集成测试覆盖：
-  - [ ] 创建 session
-  - [ ] 发送消息
-  - [ ] 获取事件
+- [x] 实现最小 HTTP server。
+- [x] 提供创建 session API。
+- [x] 提供发送 message API。
+- [x] 提供获取 session events API。
+- [x] 支持 SSE 输出 event stream。
+- [x] 增加一个 web / REST 示例。
+- [x] 新增 async stream 核心链路：
+  - [x] Agent async stream
+  - [x] Model async stream
+  - [x] Runner async stream
+  - [x] LlmAgent async stream
+- [x] OpenAI-compatible adapter 支持 streaming parser / aggregator。
+- [x] partial event 不写入 session。
+- [x] final event 写入 session。
+- [x] 写集成测试覆盖：
+  - [x] 创建 session
+  - [x] 发送消息
+  - [x] 获取事件
+  - [x] SSE event stream
+  - [x] async partial event 不持久化
+  - [x] async tool loop 等待 final tool call
 
 ## v0.17 Tool Confirmation
 

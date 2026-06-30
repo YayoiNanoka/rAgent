@@ -1,6 +1,12 @@
+use std::pin::Pin;
+
+use futures_util::Stream;
+
 use crate::{content::Content, tool::ToolDeclaration};
 
 pub type LlmResponseStream<'a> = Box<dyn Iterator<Item = crate::Result<LlmResponse>> + 'a>;
+pub type AsyncLlmResponseStream<'a> =
+    Pin<Box<dyn Stream<Item = crate::Result<LlmResponse>> + Send + 'a>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LlmRequest {

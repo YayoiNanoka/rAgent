@@ -47,6 +47,14 @@ pub fn request_json(request: &LlmRequest) -> Value {
     body
 }
 
+pub fn streaming_request_json(request: &LlmRequest) -> Value {
+    let mut body = request_json(request);
+    if let Some(object) = body.as_object_mut() {
+        object.insert("stream".to_string(), Value::Bool(true));
+    }
+    body
+}
+
 pub fn response_from_json(value: &Value) -> Result<LlmResponse> {
     let message = value
         .get("choices")
