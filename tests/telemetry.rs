@@ -40,6 +40,7 @@ fn agent(model: FakeModel) -> LlmAgent {
         description: "A helpful assistant.".to_string(),
         system_prompt: String::new(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: vec![Box::new(tool)],
         sub_agents: Vec::new(),
         max_steps: 4,

@@ -60,6 +60,7 @@ fn main() -> Result<()> {
         description: "A DeepSeek-backed tool-using assistant.".to_string(),
         system_prompt: "Use tools when useful, then answer the user.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: vec![Box::new(GetTimeTool)],
         sub_agents: Vec::new(),
         max_steps: 4,

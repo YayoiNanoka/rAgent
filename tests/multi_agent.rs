@@ -152,6 +152,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         description: "Root agent.".to_string(),
         system_prompt: "Route to a sub agent when useful.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: Vec::new(),
         sub_agents: vec![Arc::new(child)],
         max_steps: 4,

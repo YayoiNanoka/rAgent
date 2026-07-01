@@ -83,6 +83,7 @@ fn agent_with_prompt(
         description: "A helpful assistant.".to_string(),
         system_prompt: system_prompt.to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,

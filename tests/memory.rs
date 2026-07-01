@@ -121,6 +121,7 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
         description: "A helpful assistant.".to_string(),
         system_prompt: "Use memory when needed.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: vec![Box::new(LoadMemoryTool::new())],
         sub_agents: Vec::new(),
         max_steps: 4,

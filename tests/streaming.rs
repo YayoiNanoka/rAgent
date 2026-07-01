@@ -111,6 +111,7 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
         description: "A streaming assistant.".to_string(),
         system_prompt: "You stream.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,

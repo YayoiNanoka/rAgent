@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use crate::{agent::Agent, model::Model, tool::Tool};
+use crate::{
+    agent::Agent,
+    model::{GenerateContentConfig, Model},
+    tool::Tool,
+};
 
 use super::{IncludeContents, LlmAgentCallbacks};
 
@@ -9,6 +13,7 @@ pub struct LlmAgentConfig {
     pub description: String,
     pub system_prompt: String,
     pub model: Box<dyn Model>,
+    pub generate_content_config: Option<GenerateContentConfig>,
     pub tools: Vec<Box<dyn Tool>>,
     pub sub_agents: Vec<Arc<dyn Agent>>,
     pub max_steps: usize,

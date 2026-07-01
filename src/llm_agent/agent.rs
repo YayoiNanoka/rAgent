@@ -31,6 +31,7 @@ pub struct LlmAgent {
     description: String,
     system_prompt: String,
     model: Box<dyn Model>,
+    generate_content_config: Option<crate::model::GenerateContentConfig>,
     tools: Vec<Box<dyn Tool>>,
     sub_agents: Vec<Arc<dyn Agent>>,
     max_steps: usize,
@@ -65,6 +66,7 @@ impl LlmAgent {
             description: config.description,
             system_prompt: config.system_prompt,
             model: config.model,
+            generate_content_config: config.generate_content_config,
             tools,
             sub_agents: config.sub_agents,
             max_steps: config.max_steps,
@@ -83,6 +85,7 @@ impl LlmAgent {
             system_prompt: self.render_system_prompt(session_snapshot)?,
             contents: self.build_contents(ctx, session_snapshot),
             tools: self.tool_declarations(),
+            generate_content_config: self.generate_content_config.clone(),
         })
     }
 

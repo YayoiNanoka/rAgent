@@ -132,6 +132,7 @@ fn tool_context_save_artifact_records_event_delta() {
         description: "A helpful assistant.".to_string(),
         system_prompt: "You are helpful.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: vec![Box::new(tool)],
         sub_agents: Vec::new(),
         max_steps: 4,

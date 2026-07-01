@@ -9,7 +9,7 @@ use serde_json::json;
 use r_agent::{
     content::{Content, Part, Role, ToolCall, ToolResponse},
     model::{
-        LlmRequest, Model, ModelConfig, ModelUsage, OpenAiCompatibleModel,
+        GenerateContentConfig, LlmRequest, Model, ModelConfig, ModelUsage, OpenAiCompatibleModel,
         openai_compatible::{request_json, response_from_json},
     },
     tool::ToolDeclaration,
@@ -58,6 +58,7 @@ fn converts_internal_request_to_openai_compatible_json() {
             })),
             output_schema: None,
         }],
+        generate_content_config: None,
     };
 
     let actual = request_json(&request);
@@ -108,6 +109,29 @@ fn converts_internal_request_to_openai_compatible_json() {
             ]
         })
     );
+}
+
+#[test]
+fn request_json_includes_generate_content_config() {
+    let request = LlmRequest {
+        model: "test-model".to_string(),
+        system_prompt: None,
+        contents: vec![text_content(Role::User, "hello")],
+        tools: Vec::new(),
+        generate_content_config: Some(GenerateContentConfig {
+            temperature: Some(0.2),
+            top_p: Some(0.9),
+            max_output_tokens: Some(1024),
+            stop_sequences: vec!["END".to_string()],
+        }),
+    };
+
+    let actual = request_json(&request);
+
+    assert_eq!(actual["temperature"], json!(0.2));
+    assert_eq!(actual["top_p"], json!(0.9));
+    assert_eq!(actual["max_tokens"], json!(1024));
+    assert_eq!(actual["stop"], json!(["END"]));
 }
 
 #[test]
@@ -263,6 +287,7 @@ fn generate_posts_chat_completion_request_and_parses_response() {
             system_prompt: None,
             contents: vec![text_content(Role::User, "hello")],
             tools: Vec::new(),
+            generate_content_config: None,
         })
         .unwrap();
 
@@ -289,6 +314,7 @@ fn generate_errors_when_api_key_env_is_missing() {
             system_prompt: None,
             contents: vec![text_content(Role::User, "hello")],
             tools: Vec::new(),
+            generate_content_config: None,
         })
         .unwrap_err();
 
