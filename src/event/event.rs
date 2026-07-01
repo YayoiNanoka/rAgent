@@ -1,10 +1,12 @@
 use std::time::SystemTime;
 
+use serde::{Deserialize, Serialize};
+
 use crate::content::{Content, Part, Role};
 
 use super::{EventActions, EventKind};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub id: String,
     pub invocation_id: String,
