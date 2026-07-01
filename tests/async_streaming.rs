@@ -105,6 +105,9 @@ async fn llm_agent_async_stream_yields_model_partials_before_final() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new("app", Box::new(agent), InMemorySessionService::new(), true);
 
@@ -190,6 +193,9 @@ async fn async_tool_loop_waits_for_final_tool_call() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new("app", Box::new(agent), session_service, true);
 

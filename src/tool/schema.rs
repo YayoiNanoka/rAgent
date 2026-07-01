@@ -3,6 +3,18 @@ use serde_json::{Value, json};
 use crate::{Error, Result};
 
 pub(crate) fn validate_input_schema(schema: Option<&Value>, args: &Value) -> Result<()> {
+    validate_json_schema(schema, args, "tool argument")
+}
+
+pub(crate) fn validate_output_schema(schema: Option<&Value>, output: &Value) -> Result<()> {
+    validate_json_schema(schema, output, "model output")
+}
+
+pub(crate) fn validate_json_schema(
+    schema: Option<&Value>,
+    value: &Value,
+    label: &str,
+) -> Result<()> {
     let Some(schema) = schema else {
         return Ok(());
     };
@@ -15,20 +27,20 @@ pub(crate) fn validate_input_schema(schema: Option<&Value>, args: &Value) -> Res
 
     let expects_object =
         schema.get("type").and_then(Value::as_str) == Some("object") || !required.is_empty();
-    if expects_object && !args.is_object() {
-        return Err(Error::msg(
-            "tool argument validation failed: expected object arguments",
-        ));
+    if expects_object && !value.is_object() {
+        return Err(Error::msg(format!(
+            "{label} validation failed: expected object"
+        )));
     }
 
-    let Some(args_object) = args.as_object() else {
+    let Some(value_object) = value.as_object() else {
         return Ok(());
     };
 
     for field in required.iter().filter_map(Value::as_str) {
-        if !args_object.contains_key(field) {
+        if !value_object.contains_key(field) {
             return Err(Error::msg(format!(
-                "tool argument validation failed: missing required field `{field}`"
+                "{label} validation failed: missing required field `{field}`"
             )));
         }
     }

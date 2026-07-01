@@ -139,6 +139,9 @@ fn tool_context_save_artifact_records_event_delta() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::with_artifact_service(
         "demo_app",

@@ -64,6 +64,7 @@ fn fake_model_returns_configured_response_and_records_request() {
         contents: vec![text_content(Role::User, "hello")],
         tools: Vec::new(),
         generate_content_config: None,
+        output_schema: None,
     };
 
     let actual = model.generate(request.clone()).unwrap();
@@ -93,6 +94,9 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let mut session = Session::new("demo_app", "user-1", "session-1");
@@ -149,6 +153,9 @@ fn runner_persists_llm_agent_response() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new(
         "demo_app",

@@ -1,6 +1,7 @@
 use std::pin::Pin;
 
 use futures_util::Stream;
+use serde_json::Value;
 
 use crate::{content::Content, tool::ToolDeclaration};
 
@@ -17,6 +18,7 @@ pub struct LlmRequest {
     pub contents: Vec<Content>,
     pub tools: Vec<ToolDeclaration>,
     pub generate_content_config: Option<GenerateContentConfig>,
+    pub output_schema: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

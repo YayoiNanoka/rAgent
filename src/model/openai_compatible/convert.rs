@@ -44,6 +44,17 @@ pub fn request_json(request: &LlmRequest) -> Value {
         );
     }
 
+    if let Some(output_schema) = &request.output_schema {
+        body["response_format"] = json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": "model_response",
+                "schema": output_schema,
+                "strict": true,
+            }
+        });
+    }
+
     if let Some(config) = &request.generate_content_config {
         if let Some(temperature) = config.temperature {
             body["temperature"] = json!(temperature);

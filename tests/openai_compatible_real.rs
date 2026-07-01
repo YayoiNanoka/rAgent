@@ -40,6 +40,7 @@ fn real_openai_compatible_text_generation_when_enabled() {
             contents: vec![text_content(Role::User, "ping")],
             tools: Vec::new(),
             generate_content_config: None,
+            output_schema: None,
         })
         .unwrap();
 

@@ -86,6 +86,9 @@ fn agent_with_confirmed_delete_tool(calls: Arc<AtomicUsize>, model: FakeModel) -
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     })
 }
 

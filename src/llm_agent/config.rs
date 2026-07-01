@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use serde_json::Value;
+
 use crate::{
     agent::Agent,
     model::{GenerateContentConfig, Model},
@@ -20,4 +22,7 @@ pub struct LlmAgentConfig {
     pub max_steps: usize,
     pub include_contents: IncludeContents,
     pub callbacks: LlmAgentCallbacks,
+    pub input_schema: Option<Value>,
+    pub output_schema: Option<Value>,
+    pub output_key: Option<String>,
 }

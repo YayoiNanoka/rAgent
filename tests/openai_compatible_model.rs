@@ -59,6 +59,7 @@ fn converts_internal_request_to_openai_compatible_json() {
             output_schema: None,
         }],
         generate_content_config: None,
+        output_schema: None,
     };
 
     let actual = request_json(&request);
@@ -124,6 +125,7 @@ fn request_json_includes_generate_content_config() {
             max_output_tokens: Some(1024),
             stop_sequences: vec!["END".to_string()],
         }),
+        output_schema: None,
     };
 
     let actual = request_json(&request);
@@ -132,6 +134,39 @@ fn request_json_includes_generate_content_config() {
     assert_eq!(actual["top_p"], json!(0.9));
     assert_eq!(actual["max_tokens"], json!(1024));
     assert_eq!(actual["stop"], json!(["END"]));
+}
+
+#[test]
+fn request_json_includes_output_schema_response_format() {
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "answer": { "type": "string" }
+        },
+        "required": ["answer"]
+    });
+    let request = LlmRequest {
+        model: "test-model".to_string(),
+        system_prompt: None,
+        contents: vec![text_content(Role::User, "hello")],
+        tools: Vec::new(),
+        generate_content_config: None,
+        output_schema: Some(schema.clone()),
+    };
+
+    let actual = request_json(&request);
+
+    assert_eq!(
+        actual["response_format"],
+        json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": "model_response",
+                "schema": schema,
+                "strict": true
+            }
+        })
+    );
 }
 
 #[test]
@@ -288,6 +323,7 @@ fn generate_posts_chat_completion_request_and_parses_response() {
             contents: vec![text_content(Role::User, "hello")],
             tools: Vec::new(),
             generate_content_config: None,
+            output_schema: None,
         })
         .unwrap();
 
@@ -315,6 +351,7 @@ fn generate_errors_when_api_key_env_is_missing() {
             contents: vec![text_content(Role::User, "hello")],
             tools: Vec::new(),
             generate_content_config: None,
+            output_schema: None,
         })
         .unwrap_err();
 

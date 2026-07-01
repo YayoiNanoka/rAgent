@@ -146,6 +146,9 @@ impl TomlAgentBuilder {
             max_steps: config.max_steps.unwrap_or(8),
             include_contents: parse_include_contents(config.include_contents.as_deref())?,
             callbacks: LlmAgentCallbacks::default(),
+            input_schema: None,
+            output_schema: None,
+            output_key: None,
         }));
         self.built_agents.insert(id.to_string(), agent.clone());
         Ok(agent)

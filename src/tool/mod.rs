@@ -4,7 +4,7 @@ mod declaration;
 mod function_tool;
 mod module;
 mod registry;
-mod schema;
+pub(crate) mod schema;
 mod tool;
 mod toolset;
 mod transfer_tool;

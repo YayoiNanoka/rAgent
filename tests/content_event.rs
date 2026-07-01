@@ -72,6 +72,7 @@ fn llm_request_and_response_use_content_as_the_model_boundary() {
         contents: vec![user_content.clone()],
         tools: Vec::new(),
         generate_content_config: None,
+        output_schema: None,
     };
     let response = LlmResponse {
         content: Some(model_content.clone()),

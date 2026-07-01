@@ -90,6 +90,9 @@ fn agent_with_prompt(
         max_steps: 1,
         include_contents,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     })
 }
 

@@ -118,6 +118,9 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new(
         "demo_app",

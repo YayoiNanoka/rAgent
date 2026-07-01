@@ -6,6 +6,7 @@ use std::{
 };
 
 use futures_util::StreamExt;
+use serde_json::Value;
 
 use crate::{
     Error, Result,
@@ -19,11 +20,17 @@ use crate::{
         IntoToolArc, REQUEST_CONFIRMATION_TOOL_NAME, TRANSFER_TO_AGENT_TOOL_NAME, Tool,
         ToolConfirmation, ToolContext, ToolDeclaration, Toolset, ToolsetContext,
         TransferToAgentTool, confirmation_request_args, original_tool_call_from_confirmation_args,
-        tool_confirmation_from_request_args,
+        schema::validate_output_schema, tool_confirmation_from_request_args,
     },
 };
 
-use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig, contents_processor};
+use super::{
+    IncludeContents, LlmAgentCallbacks, LlmAgentConfig, contents_processor,
+    structured_output::{
+        SET_MODEL_RESPONSE_INSTRUCTION, SET_MODEL_RESPONSE_TOOL_NAME, SetModelResponseTool,
+        structured_final_event,
+    },
+};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -39,6 +46,9 @@ pub struct LlmAgent {
     max_steps: usize,
     include_contents: IncludeContents,
     callbacks: LlmAgentCallbacks,
+    input_schema: Option<Value>,
+    output_schema: Option<Value>,
+    output_key: Option<String>,
 }
 
 struct ConfirmedToolCall {
@@ -79,7 +89,18 @@ impl LlmAgent {
             max_steps: config.max_steps,
             include_contents: config.include_contents,
             callbacks: config.callbacks,
+            input_schema: config.input_schema,
+            output_schema: config.output_schema,
+            output_key: config.output_key,
         }
+    }
+
+    pub fn input_schema(&self) -> Option<&Value> {
+        self.input_schema.as_ref()
+    }
+
+    pub fn output_schema(&self) -> Option<&Value> {
+        self.output_schema.as_ref()
     }
 
     fn build_request(
@@ -88,9 +109,13 @@ impl LlmAgent {
         session_snapshot: &Session,
         visible_tools: &[Arc<dyn Tool>],
     ) -> Result<LlmRequest> {
+        let use_set_model_response = visible_tools
+            .iter()
+            .any(|tool| tool.name() == SET_MODEL_RESPONSE_TOOL_NAME);
         Ok(LlmRequest {
             model: self.model.name().to_string(),
-            system_prompt: self.render_system_prompt(session_snapshot)?,
+            system_prompt: self
+                .render_system_prompt(session_snapshot, use_set_model_response)?,
             contents: contents_processor::build_contents(
                 self.include_contents,
                 &self.name,
@@ -98,18 +123,29 @@ impl LlmAgent {
             ),
             tools: self.tool_declarations(visible_tools),
             generate_content_config: self.generate_content_config.clone(),
+            output_schema: if self.output_schema.is_some() && !use_set_model_response {
+                self.output_schema.clone()
+            } else {
+                None
+            },
         })
     }
 
-    fn render_system_prompt(&self, session_snapshot: &Session) -> Result<Option<String>> {
+    fn render_system_prompt(
+        &self,
+        session_snapshot: &Session,
+        use_set_model_response: bool,
+    ) -> Result<Option<String>> {
         if self.system_prompt.is_empty() {
-            return Ok(None);
+            return Ok(use_set_model_response.then(|| SET_MODEL_RESPONSE_INSTRUCTION.to_string()));
         }
 
-        Ok(Some(render_state_template(
-            &self.system_prompt,
-            session_snapshot,
-        )?))
+        let mut prompt = render_state_template(&self.system_prompt, session_snapshot)?;
+        if use_set_model_response {
+            prompt.push_str("\n\n");
+            prompt.push_str(SET_MODEL_RESPONSE_INSTRUCTION);
+        }
+        Ok(Some(prompt))
     }
 
     fn resolve_tools(
@@ -134,6 +170,24 @@ impl LlmAgent {
         Ok(tools)
     }
 
+    fn request_tools(&self, mut visible_tools: Vec<Arc<dyn Tool>>) -> Result<Vec<Arc<dyn Tool>>> {
+        if let Some(output_schema) = &self.output_schema {
+            if !visible_tools.is_empty() {
+                if visible_tools
+                    .iter()
+                    .any(|tool| tool.name() == SET_MODEL_RESPONSE_TOOL_NAME)
+                {
+                    return Err(Error::msg(format!(
+                        "tool name `{SET_MODEL_RESPONSE_TOOL_NAME}` is reserved for structured output"
+                    )));
+                }
+                visible_tools.push(Arc::new(SetModelResponseTool::new(output_schema.clone())));
+            }
+        }
+
+        Ok(visible_tools)
+    }
+
     fn tool_declarations(&self, tools: &[Arc<dyn Tool>]) -> Vec<ToolDeclaration> {
         tools
             .iter()
@@ -151,6 +205,36 @@ impl LlmAgent {
             .iter()
             .find(|tool| tool.name() == name)
             .map(|tool| tool.as_ref())
+    }
+
+    fn apply_final_output_actions(&self, event: &mut Event) -> Result<()> {
+        if event.partial {
+            return Ok(());
+        }
+
+        let Some(content) = &event.content else {
+            return Ok(());
+        };
+
+        if tool_calls_from_event(event).is_empty() {
+            if let Some(output_schema) = &self.output_schema {
+                let output = parse_json_text_content(content)?;
+                validate_output_schema(Some(output_schema), &output)?;
+                if let Some(output_key) = &self.output_key {
+                    event.actions.state_delta.insert(output_key.clone(), output);
+                }
+                return Ok(());
+            }
+
+            if let Some(output_key) = &self.output_key {
+                event.actions.state_delta.insert(
+                    output_key.clone(),
+                    Value::String(text_from_content(content)),
+                );
+            }
+        }
+
+        Ok(())
     }
 
     fn generate_stream_with_callbacks(
@@ -484,7 +568,8 @@ impl Agent for LlmAgent {
                 let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
                     self.rejected_tool_response_event(&ctx, &tool_call)
                 } else {
-                    let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+                    let visible_tools =
+                        self.request_tools(self.resolve_tools(&ctx, &session_snapshot)?)?;
                     let tool = self
                         .tool_for_name(&visible_tools, &tool_call.name)
                         .ok_or_else(|| {
@@ -523,7 +608,7 @@ impl Agent for LlmAgent {
                 continue;
             }
 
-            let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+            let visible_tools = self.request_tools(self.resolve_tools(&ctx, &session_snapshot)?)?;
             let request = self.build_request(&ctx, &session_snapshot, &visible_tools)?;
             let responses = self.generate_stream_with_callbacks(&ctx, request)?;
 
@@ -549,6 +634,11 @@ impl Agent for LlmAgent {
                 session_snapshot.events.push(model_event);
 
                 if tool_calls.is_empty() {
+                    let last_index = events
+                        .len()
+                        .checked_sub(1)
+                        .ok_or_else(|| Error::msg("missing model event"))?;
+                    self.apply_final_output_actions(&mut events[last_index])?;
                     return self.finish_with_after_agent(&ctx, events);
                 }
 
@@ -578,6 +668,8 @@ impl Agent for LlmAgent {
                     )?;
                     let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                     let state_delta = actions.state_delta.clone();
+                    let structured_output =
+                        (tool.name() == SET_MODEL_RESPONSE_TOOL_NAME).then(|| result.clone());
                     let tool_event = self.tool_response_event(
                         &ctx,
                         tool.name().to_string(),
@@ -593,6 +685,18 @@ impl Agent for LlmAgent {
 
                     if should_end_run {
                         return Ok(events);
+                    }
+
+                    if let Some(output) = structured_output {
+                        let final_event = structured_final_event(
+                            &ctx.invocation_id,
+                            None,
+                            &self.name,
+                            output,
+                            self.output_key.as_deref(),
+                        )?;
+                        events.push(final_event);
+                        return self.finish_with_after_agent(&ctx, events);
                     }
                 }
             }
@@ -626,7 +730,8 @@ impl Agent for LlmAgent {
                     let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
                         self.rejected_tool_response_event(&ctx, &tool_call)
                     } else {
-                        let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+                        let visible_tools =
+                            self.request_tools(self.resolve_tools(&ctx, &session_snapshot)?)?;
                         let tool = self
                             .tool_for_name(&visible_tools, &tool_call.name)
                             .ok_or_else(|| {
@@ -666,7 +771,8 @@ impl Agent for LlmAgent {
                     continue;
                 }
 
-                let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+                let visible_tools =
+                    self.request_tools(self.resolve_tools(&ctx, &session_snapshot)?)?;
                 let mut request = self.build_request(&ctx, &session_snapshot, &visible_tools)?;
                 let short_circuit_response =
                     if let Some(response) = ctx.plugin_manager.run_before_model(&ctx, &mut request)? {
@@ -723,7 +829,7 @@ impl Agent for LlmAgent {
                         response = replacement;
                     }
 
-                    let model_event = Event {
+                    let mut model_event = Event {
                         id: next_id("llm-event"),
                         invocation_id: ctx.invocation_id.clone(),
                         branch: None,
@@ -733,6 +839,10 @@ impl Agent for LlmAgent {
                         actions: EventActions::default(),
                         partial: response.partial,
                     };
+
+                    if !model_event.partial && tool_calls_from_event(&model_event).is_empty() {
+                        self.apply_final_output_actions(&mut model_event)?;
+                    }
 
                     events.push(model_event.clone());
                     yield model_event.clone();
@@ -780,6 +890,8 @@ impl Agent for LlmAgent {
                         )?;
                         let actions = self.finalize_tool_actions(actions, tool, &tool_call);
                         let state_delta = actions.state_delta.clone();
+                        let structured_output = (tool.name() == SET_MODEL_RESPONSE_TOOL_NAME)
+                            .then(|| result.clone());
                         let tool_event = self.tool_response_event(
                             &ctx,
                             tool.name().to_string(),
@@ -795,6 +907,25 @@ impl Agent for LlmAgent {
                         yield tool_event;
 
                         if should_end_run {
+                            return;
+                        }
+
+                        if let Some(output) = structured_output {
+                            let final_event = structured_final_event(
+                                &ctx.invocation_id,
+                                None,
+                                &self.name,
+                                output,
+                                self.output_key.as_deref(),
+                            )?;
+                            events.push(final_event.clone());
+                            yield final_event;
+
+                            let existing_len = events.len();
+                            let after_events = self.finish_with_after_agent(&ctx, events)?;
+                            for event in after_events.into_iter().skip(existing_len) {
+                                yield event;
+                            }
                             return;
                         }
                     }
@@ -825,6 +956,24 @@ fn tool_calls_from_event(event: &Event) -> Vec<ToolCall> {
 
 fn should_end_after_tool_event(event: &Event) -> bool {
     event.actions.transfer_to_agent.is_some() || !event.actions.long_running_tool_ids.is_empty()
+}
+
+fn parse_json_text_content(content: &Content) -> Result<Value> {
+    let text = text_from_content(content);
+    serde_json::from_str(&text)
+        .map_err(|err| Error::msg(format!("model output is not valid JSON: {err}")))
+}
+
+fn text_from_content(content: &Content) -> String {
+    content
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn confirmed_tool_call_from_session(session: &Session) -> Option<ConfirmedToolCall> {

@@ -135,6 +135,9 @@ fn before_agent_callback_can_return_content_and_skip_agent_flow() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -173,6 +176,9 @@ fn after_agent_callback_can_append_agent_event() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -219,6 +225,9 @@ fn before_model_callback_can_return_cached_response_and_skip_model() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -261,6 +270,9 @@ fn after_model_callback_can_replace_model_response() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -294,6 +306,9 @@ fn on_model_error_callback_can_recover_with_response() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -342,6 +357,9 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -401,6 +419,9 @@ fn after_tool_callback_can_replace_tool_result() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();
@@ -456,6 +477,9 @@ fn on_tool_error_callback_can_recover_with_result() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks,
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
 
     let events = agent.run(context()).unwrap();

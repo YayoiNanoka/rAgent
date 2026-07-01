@@ -88,6 +88,9 @@ fn dynamic_toolset_exposes_tools_from_current_session_state() {
         max_steps: 2,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let session_service = InMemorySessionService::new();
     session_service
@@ -166,6 +169,9 @@ fn llm_agent_rejects_tool_call_that_was_not_visible_to_model() {
         max_steps: 2,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new("app", Box::new(agent), InMemorySessionService::new(), true);
 

@@ -86,6 +86,9 @@ fn long_running_agent(model: FakeModel) -> LlmAgent {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     })
 }
 

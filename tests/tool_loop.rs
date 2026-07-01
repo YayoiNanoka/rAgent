@@ -82,6 +82,9 @@ fn llm_agent_runs_tool_loop_until_final_response() {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new(
         "demo_app",
@@ -164,6 +167,9 @@ fn llm_agent_errors_when_tool_loop_exceeds_max_steps() {
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new(
         "demo_app",

@@ -67,6 +67,9 @@ fn main() -> Result<()> {
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
+        input_schema: None,
+        output_schema: None,
+        output_key: None,
     });
     let runner = Runner::new(
         "openai_compatible_demo",

@@ -4,6 +4,7 @@ mod config;
 mod contents_processor;
 mod include_contents;
 mod module;
+mod structured_output;
 
 pub use agent::LlmAgent;
 pub use callback::{
