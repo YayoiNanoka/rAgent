@@ -10,8 +10,7 @@ use crate::{
     Error, Result,
     agent::{
         Agent, AsyncEventStream, EventStream, IntoAgentArc, InvocationContext,
-        event_stream_from_result,
-        find_agent,
+        event_stream_from_result, find_agent,
     },
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::Content,

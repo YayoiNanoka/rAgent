@@ -41,8 +41,7 @@ fn event_with_delta(id: &str, state_delta: Vec<(&str, serde_json::Value)>) -> Ev
 #[test]
 fn database_session_service_persists_events_and_state() {
     let path = sqlite_path();
-    let service = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap())
-        .unwrap();
+    let service = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap()).unwrap();
     service.create("app", "user-1", "session-1").unwrap();
     service
         .append_event(
@@ -54,8 +53,7 @@ fn database_session_service_persists_events_and_state() {
         .unwrap();
     drop(service);
 
-    let reopened = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap())
-        .unwrap();
+    let reopened = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap()).unwrap();
     let session = reopened.get("app", "user-1", "session-1").unwrap();
 
     assert_eq!(session.events.len(), 1);
@@ -68,8 +66,7 @@ fn database_session_service_persists_events_and_state() {
 #[test]
 fn database_session_service_applies_scoped_state_and_discards_temp_state() {
     let path = sqlite_path();
-    let service = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap())
-        .unwrap();
+    let service = DatabaseSessionService::new(SqliteSessionStore::open(&path).unwrap()).unwrap();
     service.create("app", "user-1", "s1").unwrap();
     service.create("app", "user-2", "s2").unwrap();
     service
@@ -96,10 +93,12 @@ fn database_session_service_applies_scoped_state_and_discards_temp_state() {
     assert_eq!(same_user.state.get("temp:scratch"), None);
     assert_eq!(other_user.state.get("app:timezone"), Some(&json!("UTC")));
     assert_eq!(other_user.state.get("user:name"), None);
-    assert!(!same_user.events[0]
-        .actions
-        .state_delta
-        .contains_key("temp:scratch"));
+    assert!(
+        !same_user.events[0]
+            .actions
+            .state_delta
+            .contains_key("temp:scratch")
+    );
 
     fs::remove_file(path).unwrap();
 }

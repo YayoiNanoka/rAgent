@@ -276,9 +276,12 @@ fn load_session(
     session
         .state
         .extend(load_scoped_state(connection, "app_states", app_name, None)?);
-    session
-        .state
-        .extend(load_scoped_state(connection, "user_states", app_name, Some(user_id))?);
+    session.state.extend(load_scoped_state(
+        connection,
+        "user_states",
+        app_name,
+        Some(user_id),
+    )?);
     session.events = load_events(connection, app_name, user_id, session_id)?;
     Ok(session)
 }

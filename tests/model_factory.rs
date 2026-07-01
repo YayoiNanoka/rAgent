@@ -18,16 +18,19 @@ fn default_model_factory_creates_openai_compatible_model() {
 #[test]
 fn default_model_factory_rejects_unknown_protocol() {
     let result = DefaultModelFactory::new().create(ModelConfig {
-            provider: "example".to_string(),
-            protocol: "unknown-protocol".to_string(),
-            model: "example-model".to_string(),
-            base_url: None,
-            api_key_env: None,
-        });
+        provider: "example".to_string(),
+        protocol: "unknown-protocol".to_string(),
+        model: "example-model".to_string(),
+        base_url: None,
+        api_key_env: None,
+    });
     let err = match result {
         Ok(_) => panic!("expected unsupported protocol error"),
         Err(err) => err,
     };
 
-    assert_eq!(err.to_string(), "unsupported model protocol: unknown-protocol");
+    assert_eq!(
+        err.to_string(),
+        "unsupported model protocol: unknown-protocol"
+    );
 }

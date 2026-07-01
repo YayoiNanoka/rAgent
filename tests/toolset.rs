@@ -1,5 +1,5 @@
-use std::time::SystemTime;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
@@ -90,7 +90,9 @@ fn dynamic_toolset_exposes_tools_from_current_session_state() {
         callbacks: LlmAgentCallbacks::default(),
     });
     let session_service = InMemorySessionService::new();
-    session_service.create("app", "user-1", "session-1").unwrap();
+    session_service
+        .create("app", "user-1", "session-1")
+        .unwrap();
     let mut actions = EventActions::default();
     actions
         .state_delta
@@ -175,5 +177,8 @@ fn llm_agent_rejects_tool_call_that_was_not_visible_to_model() {
         )
         .unwrap_err();
 
-    assert_eq!(err.to_string(), "tool not visible in current invocation: hidden_tool");
+    assert_eq!(
+        err.to_string(),
+        "tool not visible in current invocation: hidden_tool"
+    );
 }

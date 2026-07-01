@@ -28,10 +28,10 @@ fn registry() -> ToolRegistry {
     let mut registry = ToolRegistry::new();
     registry
         .register(Arc::new(FunctionTool::new(
-        "get_weather",
-        "Gets weather.",
-        |_ctx: &mut ToolContext, _args: Value| Ok(json!({ "forecast": "sunny" })),
-    )))
+            "get_weather",
+            "Gets weather.",
+            |_ctx: &mut ToolContext, _args: Value| Ok(json!({ "forecast": "sunny" })),
+        )))
         .unwrap();
     registry
 }

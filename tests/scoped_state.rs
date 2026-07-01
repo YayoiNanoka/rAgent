@@ -95,10 +95,12 @@ fn temp_state_is_not_persisted_to_state_or_event_delta() {
 
     assert_eq!(session.state.get("temp:scratch"), None);
     assert_eq!(session.state.get("session_value"), Some(&json!("keep")));
-    assert!(!session.events[0]
-        .actions
-        .state_delta
-        .contains_key("temp:scratch"));
+    assert!(
+        !session.events[0]
+            .actions
+            .state_delta
+            .contains_key("temp:scratch")
+    );
 }
 
 #[test]

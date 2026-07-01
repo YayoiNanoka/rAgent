@@ -59,10 +59,7 @@ where
     Arc::new(move |_ctx, tool| allowed.contains(tool.name()))
 }
 
-pub fn filter_toolset(
-    toolset: Arc<dyn Toolset>,
-    predicate: ToolPredicate,
-) -> Arc<dyn Toolset> {
+pub fn filter_toolset(toolset: Arc<dyn Toolset>, predicate: ToolPredicate) -> Arc<dyn Toolset> {
     Arc::new(FilterToolset { toolset, predicate })
 }
 

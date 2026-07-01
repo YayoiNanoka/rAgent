@@ -54,6 +54,7 @@ impl<S: SessionStore> SessionService for DatabaseSessionService<S> {
         session_id: &str,
         event: Event,
     ) -> Result<()> {
-        self.store.append_event(app_name, user_id, session_id, event)
+        self.store
+            .append_event(app_name, user_id, session_id, event)
     }
 }
