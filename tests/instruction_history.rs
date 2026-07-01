@@ -216,7 +216,7 @@ fn include_contents_default_keeps_non_partial_history_in_order() {
 }
 
 #[test]
-fn include_contents_none_keeps_only_current_invocation_contents() {
+fn include_contents_none_keeps_current_turn_instead_of_current_invocation() {
     let model = FakeModel::new(
         "fake-model",
         LlmResponse {
@@ -237,17 +237,96 @@ fn include_contents_none_keeps_only_current_invocation_contents() {
     );
     let current_user = event(
         "event-2",
-        "invocation-1",
+        "invocation-previous",
         "user",
         text_content(Role::User, "current question"),
         false,
     );
-    session.events = vec![old_user, current_user.clone()];
+    let tool_call = event(
+        "event-3",
+        "invocation-previous",
+        "assistant",
+        tool_call_content(),
+        false,
+    );
+    let tool_response = event(
+        "event-4",
+        "invocation-previous",
+        "get_weather",
+        tool_response_content(),
+        false,
+    );
+    session.events = vec![
+        old_user,
+        current_user.clone(),
+        tool_call.clone(),
+        tool_response.clone(),
+    ];
 
     agent
         .run(context_with_session(session, "invocation-1"))
         .unwrap();
 
     let requests = model_handle.requests();
-    assert_eq!(requests[0].contents, vec![current_user.content.unwrap()]);
+    assert_eq!(
+        requests[0].contents,
+        vec![
+            current_user.content.unwrap(),
+            tool_call.content.unwrap(),
+            tool_response.content.unwrap(),
+        ]
+    );
+}
+
+#[test]
+fn include_contents_converts_foreign_agent_events_to_user_context() {
+    let model = FakeModel::new(
+        "fake-model",
+        LlmResponse {
+            content: Some(text_content(Role::Model, "final")),
+            partial: false,
+            usage: None,
+        },
+    );
+    let model_handle = model.clone();
+    let agent = agent_with_prompt("", IncludeContents::None, model);
+    let mut session = Session::new("demo_app", "user-1", "session-1");
+    let old_user = event(
+        "event-1",
+        "invocation-0",
+        "user",
+        text_content(Role::User, "old question"),
+        false,
+    );
+    let foreign_agent = event(
+        "event-2",
+        "invocation-1",
+        "planner",
+        text_content(Role::Model, "transfer to assistant"),
+        false,
+    );
+    let assistant_tool_call = event(
+        "event-3",
+        "invocation-1",
+        "assistant",
+        tool_call_content(),
+        false,
+    );
+    session.events = vec![old_user, foreign_agent, assistant_tool_call.clone()];
+
+    agent
+        .run(context_with_session(session, "invocation-1"))
+        .unwrap();
+
+    let requests = model_handle.requests();
+    assert_eq!(
+        requests[0].contents,
+        vec![
+            text_content(
+                Role::User,
+                "For context:\n[planner] said: transfer to assistant"
+            ),
+            assistant_tool_call.content.unwrap(),
+        ]
+    );
 }

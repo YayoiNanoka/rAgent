@@ -1,6 +1,7 @@
 mod agent;
 mod callback;
 mod config;
+mod contents_processor;
 mod include_contents;
 mod module;
 

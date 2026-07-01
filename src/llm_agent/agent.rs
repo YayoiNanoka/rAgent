@@ -23,7 +23,7 @@ use crate::{
     },
 };
 
-use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig};
+use super::{IncludeContents, LlmAgentCallbacks, LlmAgentConfig, contents_processor};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -84,30 +84,21 @@ impl LlmAgent {
 
     fn build_request(
         &self,
-        ctx: &InvocationContext,
+        _ctx: &InvocationContext,
         session_snapshot: &Session,
         visible_tools: &[Arc<dyn Tool>],
     ) -> Result<LlmRequest> {
         Ok(LlmRequest {
             model: self.model.name().to_string(),
             system_prompt: self.render_system_prompt(session_snapshot)?,
-            contents: self.build_contents(ctx, session_snapshot),
+            contents: contents_processor::build_contents(
+                self.include_contents,
+                &self.name,
+                &session_snapshot.events,
+            ),
             tools: self.tool_declarations(visible_tools),
             generate_content_config: self.generate_content_config.clone(),
         })
-    }
-
-    fn build_contents(&self, ctx: &InvocationContext, session_snapshot: &Session) -> Vec<Content> {
-        session_snapshot
-            .events
-            .iter()
-            .filter(|event| !event.partial)
-            .filter(|event| match self.include_contents {
-                IncludeContents::Default => true,
-                IncludeContents::None => event.invocation_id == ctx.invocation_id,
-            })
-            .filter_map(|event| event.content.clone())
-            .collect()
     }
 
     fn render_system_prompt(&self, session_snapshot: &Session) -> Result<Option<String>> {
