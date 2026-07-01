@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::Result;
@@ -24,4 +26,38 @@ pub trait Tool: Send + Sync {
     }
 
     fn run(&self, ctx: &mut ToolContext, args: Value) -> Result<Value>;
+}
+
+pub trait IntoToolArc {
+    fn into_tool_arc(self) -> Arc<dyn Tool>;
+}
+
+impl IntoToolArc for Arc<dyn Tool> {
+    fn into_tool_arc(self) -> Arc<dyn Tool> {
+        self
+    }
+}
+
+impl<T> IntoToolArc for Arc<T>
+where
+    T: Tool + 'static,
+{
+    fn into_tool_arc(self) -> Arc<dyn Tool> {
+        self
+    }
+}
+
+impl IntoToolArc for Box<dyn Tool> {
+    fn into_tool_arc(self) -> Arc<dyn Tool> {
+        Arc::from(self)
+    }
+}
+
+impl<T> IntoToolArc for Box<T>
+where
+    T: Tool + 'static,
+{
+    fn into_tool_arc(self) -> Arc<dyn Tool> {
+        Arc::new(*self)
+    }
 }

@@ -81,6 +81,7 @@ fn long_running_agent(model: FakeModel) -> LlmAgent {
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(SandboxJobTool)],
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,

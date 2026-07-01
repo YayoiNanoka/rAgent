@@ -113,6 +113,7 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,

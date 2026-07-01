@@ -123,6 +123,7 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(LoadMemoryTool::new())],
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,

@@ -81,6 +81,7 @@ fn agent_with_confirmed_delete_tool(calls: Arc<AtomicUsize>, model: FakeModel) -
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(delete_tool)],
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,

@@ -85,6 +85,7 @@ fn agent_with_prompt(
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,
         include_contents,

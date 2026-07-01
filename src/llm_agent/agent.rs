@@ -16,9 +16,10 @@ use crate::{
     session::Session,
     telemetry::span_attr,
     tool::{
-        REQUEST_CONFIRMATION_TOOL_NAME, TRANSFER_TO_AGENT_TOOL_NAME, Tool, ToolConfirmation,
-        ToolContext, ToolDeclaration, TransferToAgentTool, confirmation_request_args,
-        original_tool_call_from_confirmation_args, tool_confirmation_from_request_args,
+        IntoToolArc, REQUEST_CONFIRMATION_TOOL_NAME, TRANSFER_TO_AGENT_TOOL_NAME, Tool,
+        ToolConfirmation, ToolContext, ToolDeclaration, Toolset, ToolsetContext,
+        TransferToAgentTool, confirmation_request_args, original_tool_call_from_confirmation_args,
+        tool_confirmation_from_request_args,
     },
 };
 
@@ -32,7 +33,8 @@ pub struct LlmAgent {
     system_prompt: String,
     model: Box<dyn Model>,
     generate_content_config: Option<crate::model::GenerateContentConfig>,
-    tools: Vec<Box<dyn Tool>>,
+    tools: Vec<Arc<dyn Tool>>,
+    toolsets: Vec<Arc<dyn Toolset>>,
     sub_agents: Vec<Arc<dyn Agent>>,
     max_steps: usize,
     include_contents: IncludeContents,
@@ -46,7 +48,11 @@ struct ConfirmedToolCall {
 
 impl LlmAgent {
     pub fn new(config: LlmAgentConfig) -> Self {
-        let mut tools = config.tools;
+        let mut tools = config
+            .tools
+            .into_iter()
+            .map(IntoToolArc::into_tool_arc)
+            .collect::<Vec<_>>();
         let transfer_targets = config
             .sub_agents
             .iter()
@@ -58,7 +64,7 @@ impl LlmAgent {
                 .iter()
                 .any(|tool| tool.name() == TRANSFER_TO_AGENT_TOOL_NAME)
         {
-            tools.push(Box::new(TransferToAgentTool::new(transfer_targets)));
+            tools.push(Arc::new(TransferToAgentTool::new(transfer_targets)));
         }
 
         Self {
@@ -68,6 +74,7 @@ impl LlmAgent {
             model: config.model,
             generate_content_config: config.generate_content_config,
             tools,
+            toolsets: config.toolsets,
             sub_agents: config.sub_agents,
             max_steps: config.max_steps,
             include_contents: config.include_contents,
@@ -79,12 +86,13 @@ impl LlmAgent {
         &self,
         ctx: &InvocationContext,
         session_snapshot: &Session,
+        visible_tools: &[Arc<dyn Tool>],
     ) -> Result<LlmRequest> {
         Ok(LlmRequest {
             model: self.model.name().to_string(),
             system_prompt: self.render_system_prompt(session_snapshot)?,
             contents: self.build_contents(ctx, session_snapshot),
-            tools: self.tool_declarations(),
+            tools: self.tool_declarations(visible_tools),
             generate_content_config: self.generate_content_config.clone(),
         })
     }
@@ -113,8 +121,30 @@ impl LlmAgent {
         )?))
     }
 
-    fn tool_declarations(&self) -> Vec<ToolDeclaration> {
-        self.tools
+    fn resolve_tools(
+        &self,
+        ctx: &InvocationContext,
+        session_snapshot: &Session,
+    ) -> Result<Vec<Arc<dyn Tool>>> {
+        let toolset_ctx = ToolsetContext::new(ctx, session_snapshot);
+        let mut tools = self.tools.clone();
+        for toolset in &self.toolsets {
+            tools.extend(toolset.tools(&toolset_ctx)?);
+        }
+
+        let mut names = std::collections::HashSet::new();
+        for tool in &tools {
+            let name = tool.name().to_string();
+            if !names.insert(name.clone()) {
+                return Err(Error::msg(format!("duplicate tool name: {name}")));
+            }
+        }
+
+        Ok(tools)
+    }
+
+    fn tool_declarations(&self, tools: &[Arc<dyn Tool>]) -> Vec<ToolDeclaration> {
+        tools
             .iter()
             .map(|tool| ToolDeclaration {
                 name: tool.name().to_string(),
@@ -125,8 +155,8 @@ impl LlmAgent {
             .collect()
     }
 
-    fn tool_for_name(&self, name: &str) -> Option<&dyn Tool> {
-        self.tools
+    fn tool_for_name<'a>(&self, tools: &'a [Arc<dyn Tool>], name: &str) -> Option<&'a dyn Tool> {
+        tools
             .iter()
             .find(|tool| tool.name() == name)
             .map(|tool| tool.as_ref())
@@ -463,9 +493,15 @@ impl Agent for LlmAgent {
                 let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
                     self.rejected_tool_response_event(&ctx, &tool_call)
                 } else {
+                    let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
                     let tool = self
-                        .tool_for_name(&tool_call.name)
-                        .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                        .tool_for_name(&visible_tools, &tool_call.name)
+                        .ok_or_else(|| {
+                            Error::msg(format!(
+                                "tool not visible in current invocation: {}",
+                                tool_call.name
+                            ))
+                        })?;
                     let (result, actions) = self.run_tool_with_callbacks(
                         &ctx,
                         &session_snapshot,
@@ -496,7 +532,8 @@ impl Agent for LlmAgent {
                 continue;
             }
 
-            let request = self.build_request(&ctx, &session_snapshot)?;
+            let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+            let request = self.build_request(&ctx, &session_snapshot, &visible_tools)?;
             let responses = self.generate_stream_with_callbacks(&ctx, request)?;
 
             for response in responses {
@@ -526,8 +563,13 @@ impl Agent for LlmAgent {
 
                 for tool_call in tool_calls {
                     let tool = self
-                        .tool_for_name(&tool_call.name)
-                        .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                        .tool_for_name(&visible_tools, &tool_call.name)
+                        .ok_or_else(|| {
+                            Error::msg(format!(
+                                "tool not visible in current invocation: {}",
+                                tool_call.name
+                            ))
+                        })?;
                     if let Some(confirmation) = tool.confirmation(&tool_call.args) {
                         let confirmation_event =
                             self.confirmation_request_event(&ctx, &tool_call, confirmation);
@@ -593,9 +635,15 @@ impl Agent for LlmAgent {
                     let tool_event = if confirmed_tool_call.confirmation.confirmed == Some(false) {
                         self.rejected_tool_response_event(&ctx, &tool_call)
                     } else {
+                        let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
                         let tool = self
-                            .tool_for_name(&tool_call.name)
-                            .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                            .tool_for_name(&visible_tools, &tool_call.name)
+                            .ok_or_else(|| {
+                                Error::msg(format!(
+                                    "tool not visible in current invocation: {}",
+                                    tool_call.name
+                                ))
+                            })?;
                         let (result, actions) = self.run_tool_with_callbacks(
                             &ctx,
                             &session_snapshot,
@@ -627,7 +675,8 @@ impl Agent for LlmAgent {
                     continue;
                 }
 
-                let mut request = self.build_request(&ctx, &session_snapshot)?;
+                let visible_tools = self.resolve_tools(&ctx, &session_snapshot)?;
+                let mut request = self.build_request(&ctx, &session_snapshot, &visible_tools)?;
                 let short_circuit_response =
                     if let Some(response) = ctx.plugin_manager.run_before_model(&ctx, &mut request)? {
                         Some(response)
@@ -715,8 +764,13 @@ impl Agent for LlmAgent {
 
                     for tool_call in tool_calls {
                         let tool = self
-                            .tool_for_name(&tool_call.name)
-                            .ok_or_else(|| Error::msg(format!("tool not found: {}", tool_call.name)))?;
+                            .tool_for_name(&visible_tools, &tool_call.name)
+                            .ok_or_else(|| {
+                                Error::msg(format!(
+                                    "tool not visible in current invocation: {}",
+                                    tool_call.name
+                                ))
+                            })?;
                         if let Some(confirmation) = tool.confirmation(&tool_call.args) {
                             let confirmation_event =
                                 self.confirmation_request_event(&ctx, &tool_call, confirmation);

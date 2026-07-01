@@ -62,6 +62,7 @@ fn main() -> Result<()> {
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(GetTimeTool)],
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,

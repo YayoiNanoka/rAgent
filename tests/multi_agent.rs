@@ -154,6 +154,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
+        toolsets: Vec::new(),
         sub_agents: vec![Arc::new(child)],
         max_steps: 4,
         include_contents: IncludeContents::Default,

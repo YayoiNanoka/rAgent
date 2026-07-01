@@ -134,6 +134,7 @@ fn tool_context_save_artifact_records_event_delta() {
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(tool)],
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 4,
         include_contents: IncludeContents::Default,
