@@ -3,6 +3,7 @@ mod context;
 mod declaration;
 mod function_tool;
 mod module;
+mod registry;
 mod schema;
 mod tool;
 mod toolset;
@@ -19,6 +20,7 @@ pub use context::ToolContext;
 pub use declaration::ToolDeclaration;
 pub use function_tool::FunctionTool;
 pub use module::MODULE;
+pub use registry::{ToolRegistry, ToolsetRegistry};
 pub use tool::{IntoToolArc, Tool};
 pub use toolset::{
     StaticToolset, ToolPredicate, Toolset, ToolsetContext, allowed_tools_predicate, filter_toolset,
