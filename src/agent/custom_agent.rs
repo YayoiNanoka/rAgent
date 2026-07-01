@@ -1,12 +1,14 @@
+use std::sync::Arc;
+
 use crate::{Result, event::Event};
 
-use super::{Agent, InvocationContext};
+use super::{Agent, IntoAgentArc, InvocationContext};
 
 pub struct CustomAgent {
     name: String,
     description: String,
     handler: Box<dyn Fn(InvocationContext) -> Result<Vec<Event>> + Send + Sync>,
-    sub_agents: Vec<Box<dyn Agent>>,
+    sub_agents: Vec<Arc<dyn Agent>>,
 }
 
 impl CustomAgent {
@@ -23,12 +25,12 @@ impl CustomAgent {
         }
     }
 
-    pub fn with_sub_agent(mut self, sub_agent: Box<dyn Agent>) -> Self {
-        self.sub_agents.push(sub_agent);
+    pub fn with_sub_agent(mut self, sub_agent: impl IntoAgentArc) -> Self {
+        self.sub_agents.push(sub_agent.into_agent_arc());
         self
     }
 
-    pub fn with_sub_agents(mut self, sub_agents: Vec<Box<dyn Agent>>) -> Self {
+    pub fn with_sub_agents(mut self, sub_agents: Vec<Arc<dyn Agent>>) -> Self {
         self.sub_agents = sub_agents;
         self
     }
@@ -43,7 +45,7 @@ impl Agent for CustomAgent {
         &self.description
     }
 
-    fn sub_agents(&self) -> &[Box<dyn Agent>] {
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
         &self.sub_agents
     }
 

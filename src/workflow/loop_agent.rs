@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use crate::{
     Result,
-    agent::{Agent, InvocationContext},
+    agent::{Agent, IntoAgentArc, InvocationContext},
     event::Event,
 };
 
@@ -10,21 +12,27 @@ pub struct LoopAgent {
     name: String,
     description: String,
     max_iterations: usize,
-    sub_agents: Vec<Box<dyn Agent>>,
+    sub_agents: Vec<Arc<dyn Agent>>,
 }
 
 impl LoopAgent {
-    pub fn new(
+    pub fn new<T>(
         name: impl Into<String>,
         description: impl Into<String>,
         max_iterations: usize,
-        sub_agents: Vec<Box<dyn Agent>>,
-    ) -> Self {
+        sub_agents: Vec<T>,
+    ) -> Self
+    where
+        T: IntoAgentArc,
+    {
         Self {
             name: name.into(),
             description: description.into(),
             max_iterations,
-            sub_agents,
+            sub_agents: sub_agents
+                .into_iter()
+                .map(IntoAgentArc::into_agent_arc)
+                .collect(),
         }
     }
 }
@@ -38,7 +46,7 @@ impl Agent for LoopAgent {
         &self.description
     }
 
-    fn sub_agents(&self) -> &[Box<dyn Agent>] {
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
         &self.sub_agents
     }
 

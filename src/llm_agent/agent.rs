@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    sync::Arc,
     sync::atomic::{AtomicU64, Ordering},
     time::SystemTime,
 };
@@ -31,7 +32,7 @@ pub struct LlmAgent {
     system_prompt: String,
     model: Box<dyn Model>,
     tools: Vec<Box<dyn Tool>>,
-    sub_agents: Vec<Box<dyn Agent>>,
+    sub_agents: Vec<Arc<dyn Agent>>,
     max_steps: usize,
     include_contents: IncludeContents,
     callbacks: LlmAgentCallbacks,
@@ -433,7 +434,7 @@ impl Agent for LlmAgent {
         &self.description
     }
 
-    fn sub_agents(&self) -> &[Box<dyn Agent>] {
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
         &self.sub_agents
     }
 

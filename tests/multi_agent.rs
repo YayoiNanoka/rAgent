@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::{sync::Arc, time::SystemTime};
 
 use serde_json::json;
 
@@ -153,7 +153,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         system_prompt: "Route to a sub agent when useful.".to_string(),
         model: Box::new(model),
         tools: Vec::new(),
-        sub_agents: vec![Box::new(child)],
+        sub_agents: vec![Arc::new(child)],
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
