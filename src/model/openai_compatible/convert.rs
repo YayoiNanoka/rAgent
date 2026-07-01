@@ -44,6 +44,21 @@ pub fn request_json(request: &LlmRequest) -> Value {
         );
     }
 
+    if let Some(config) = &request.generate_content_config {
+        if let Some(temperature) = config.temperature {
+            body["temperature"] = json!(temperature);
+        }
+        if let Some(top_p) = config.top_p {
+            body["top_p"] = json!(top_p);
+        }
+        if let Some(max_output_tokens) = config.max_output_tokens {
+            body["max_tokens"] = json!(max_output_tokens);
+        }
+        if !config.stop_sequences.is_empty() {
+            body["stop"] = json!(config.stop_sequences);
+        }
+    }
+
     body
 }
 

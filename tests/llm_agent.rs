@@ -63,6 +63,7 @@ fn fake_model_returns_configured_response_and_records_request() {
         system_prompt: Some("You are helpful.".to_string()),
         contents: vec![text_content(Role::User, "hello")],
         tools: Vec::new(),
+        generate_content_config: None,
     };
 
     let actual = model.generate(request.clone()).unwrap();
@@ -85,7 +86,9 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
         description: "A helpful assistant.".to_string(),
         system_prompt: "You are helpful.".to_string(),
         model: Box::new(model),
+        generate_content_config: None,
         tools: Vec::new(),
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
@@ -139,7 +142,9 @@ fn runner_persists_llm_agent_response() {
         description: "A helpful assistant.".to_string(),
         system_prompt: "You are helpful.".to_string(),
         model: Box::new(FakeModel::new("fake-model", response.clone())),
+        generate_content_config: None,
         tools: Vec::new(),
+        toolsets: Vec::new(),
         sub_agents: Vec::new(),
         max_steps: 1,
         include_contents: IncludeContents::Default,

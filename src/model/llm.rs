@@ -4,16 +4,19 @@ use futures_util::Stream;
 
 use crate::{content::Content, tool::ToolDeclaration};
 
+use super::GenerateContentConfig;
+
 pub type LlmResponseStream<'a> = Box<dyn Iterator<Item = crate::Result<LlmResponse>> + 'a>;
 pub type AsyncLlmResponseStream<'a> =
     Pin<Box<dyn Stream<Item = crate::Result<LlmResponse>> + Send + 'a>>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LlmRequest {
     pub model: String,
     pub system_prompt: Option<String>,
     pub contents: Vec<Content>,
     pub tools: Vec<ToolDeclaration>,
+    pub generate_content_config: Option<GenerateContentConfig>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

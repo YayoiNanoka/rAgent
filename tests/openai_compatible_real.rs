@@ -39,6 +39,7 @@ fn real_openai_compatible_text_generation_when_enabled() {
             system_prompt: Some("Reply with exactly: pong".to_string()),
             contents: vec![text_content(Role::User, "ping")],
             tools: Vec::new(),
+            generate_content_config: None,
         })
         .unwrap();
 

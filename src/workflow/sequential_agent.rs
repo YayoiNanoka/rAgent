@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use crate::{
     Result,
-    agent::{Agent, InvocationContext},
+    agent::{Agent, IntoAgentArc, InvocationContext},
     event::Event,
     session::Session,
 };
@@ -8,19 +10,25 @@ use crate::{
 pub struct SequentialAgent {
     name: String,
     description: String,
-    sub_agents: Vec<Box<dyn Agent>>,
+    sub_agents: Vec<Arc<dyn Agent>>,
 }
 
 impl SequentialAgent {
-    pub fn new(
+    pub fn new<T>(
         name: impl Into<String>,
         description: impl Into<String>,
-        sub_agents: Vec<Box<dyn Agent>>,
-    ) -> Self {
+        sub_agents: Vec<T>,
+    ) -> Self
+    where
+        T: IntoAgentArc,
+    {
         Self {
             name: name.into(),
             description: description.into(),
-            sub_agents,
+            sub_agents: sub_agents
+                .into_iter()
+                .map(IntoAgentArc::into_agent_arc)
+                .collect(),
         }
     }
 }
@@ -34,7 +42,7 @@ impl Agent for SequentialAgent {
         &self.description
     }
 
-    fn sub_agents(&self) -> &[Box<dyn Agent>] {
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
         &self.sub_agents
     }
 
@@ -44,7 +52,7 @@ impl Agent for SequentialAgent {
 }
 
 pub(crate) fn run_sub_agents_once(
-    sub_agents: &[Box<dyn Agent>],
+    sub_agents: &[Arc<dyn Agent>],
     ctx: InvocationContext,
 ) -> Result<Vec<Event>> {
     let mut session_snapshot = ctx.session_snapshot.clone();

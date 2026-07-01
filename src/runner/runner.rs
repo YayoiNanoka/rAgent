@@ -9,8 +9,8 @@ use futures_util::StreamExt;
 use crate::{
     Error, Result,
     agent::{
-        Agent, AsyncEventStream, EventStream, InvocationContext, event_stream_from_result,
-        find_agent,
+        Agent, AsyncEventStream, EventStream, IntoAgentArc, InvocationContext,
+        event_stream_from_result, find_agent,
     },
     artifact::{ArtifactFacade, ArtifactService, InMemoryArtifactService},
     content::Content,
@@ -27,7 +27,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 pub struct Runner<S: SessionService> {
     pub app_name: String,
-    pub root_agent: Box<dyn Agent>,
+    pub root_agent: Arc<dyn Agent>,
     pub session_service: S,
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
@@ -39,13 +39,13 @@ pub struct Runner<S: SessionService> {
 impl<S: SessionService> Runner<S> {
     pub fn new(
         app_name: impl Into<String>,
-        root_agent: Box<dyn Agent>,
+        root_agent: impl IntoAgentArc,
         session_service: S,
         auto_create_session: bool,
     ) -> Self {
         Self {
             app_name: app_name.into(),
-            root_agent,
+            root_agent: root_agent.into_agent_arc(),
             session_service,
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
@@ -57,14 +57,14 @@ impl<S: SessionService> Runner<S> {
 
     pub fn with_artifact_service(
         app_name: impl Into<String>,
-        root_agent: Box<dyn Agent>,
+        root_agent: impl IntoAgentArc,
         session_service: S,
         auto_create_session: bool,
         artifact_service: Arc<dyn ArtifactService>,
     ) -> Self {
         Self {
             app_name: app_name.into(),
-            root_agent,
+            root_agent: root_agent.into_agent_arc(),
             session_service,
             auto_create_session,
             artifact_service,
@@ -76,14 +76,14 @@ impl<S: SessionService> Runner<S> {
 
     pub fn with_memory_service(
         app_name: impl Into<String>,
-        root_agent: Box<dyn Agent>,
+        root_agent: impl IntoAgentArc,
         session_service: S,
         auto_create_session: bool,
         memory_service: Arc<dyn MemoryService>,
     ) -> Self {
         Self {
             app_name: app_name.into(),
-            root_agent,
+            root_agent: root_agent.into_agent_arc(),
             session_service,
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
@@ -95,14 +95,14 @@ impl<S: SessionService> Runner<S> {
 
     pub fn with_plugin_manager(
         app_name: impl Into<String>,
-        root_agent: Box<dyn Agent>,
+        root_agent: impl IntoAgentArc,
         session_service: S,
         auto_create_session: bool,
         plugin_manager: PluginManager,
     ) -> Self {
         Self {
             app_name: app_name.into(),
-            root_agent,
+            root_agent: root_agent.into_agent_arc(),
             session_service,
             auto_create_session,
             artifact_service: Arc::new(InMemoryArtifactService::new()),
@@ -114,7 +114,7 @@ impl<S: SessionService> Runner<S> {
 
     pub fn with_services(
         app_name: impl Into<String>,
-        root_agent: Box<dyn Agent>,
+        root_agent: impl IntoAgentArc,
         session_service: S,
         auto_create_session: bool,
         artifact_service: Arc<dyn ArtifactService>,
@@ -122,7 +122,7 @@ impl<S: SessionService> Runner<S> {
     ) -> Self {
         Self {
             app_name: app_name.into(),
-            root_agent,
+            root_agent: root_agent.into_agent_arc(),
             session_service,
             auto_create_session,
             artifact_service,
