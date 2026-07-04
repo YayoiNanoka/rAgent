@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::{Error, Result, artifact::Artifact};
+use crate::{Error, Result, artifact::Artifact, model::LlmRequest};
 
 use super::{Tool, ToolContext};
 
@@ -33,6 +33,27 @@ impl Tool for LoadArtifactsTool {
         None
     }
 
+    fn process_request(&self, ctx: &mut ToolContext, request: &mut LlmRequest) -> Result<()> {
+        let artifacts = ctx.artifacts.list()?.names;
+        if artifacts.is_empty() {
+            return Ok(());
+        }
+
+        append_system_prompt(
+            request,
+            &format!(
+                "Artifacts are available in the current session. Use the load_artifacts tool \
+with artifact names when you need their contents.\nAvailable artifacts:\n{}",
+                artifacts
+                    .iter()
+                    .map(|name| format!("- {name}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ),
+        );
+        Ok(())
+    }
+
     fn run(&self, ctx: &mut ToolContext, args: Value) -> Result<Value> {
         let names = args
             .get("names")
@@ -49,6 +70,16 @@ impl Tool for LoadArtifactsTool {
         }
 
         Ok(json!({ "artifacts": artifacts }))
+    }
+}
+
+fn append_system_prompt(request: &mut LlmRequest, instruction: &str) {
+    match &mut request.system_prompt {
+        Some(prompt) if !prompt.is_empty() => {
+            prompt.push_str("\n\n");
+            prompt.push_str(instruction);
+        }
+        _ => request.system_prompt = Some(instruction.to_string()),
     }
 }
 

@@ -165,6 +165,7 @@ fn load_artifacts_tool_reads_latest_artifact() -> Result<()> {
             },
         ],
     );
+    let model_handle = model.clone();
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
@@ -200,6 +201,13 @@ fn load_artifacts_tool_reads_latest_artifact() -> Result<()> {
     assert_eq!(response.name, "load_artifacts");
     assert_eq!(response.result["artifacts"][0]["name"], "report.md");
     assert_eq!(response.result["artifacts"][0]["text"], "artifact body");
+    assert!(
+        model_handle.requests()[0]
+            .system_prompt
+            .as_ref()
+            .unwrap()
+            .contains("report.md")
+    );
 
     Ok(())
 }

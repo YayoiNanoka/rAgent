@@ -114,7 +114,7 @@ Phase 2 的目标是增强 `LlmAgent` 的模型上下文、结构化输出、多
 - parent / peer relationship：`Runner` 会根据 agent tree 在 `InvocationContext` 中填充 parent 和 peers。
 - request processor：`Tool` 增加 `process_request` 和 `is_model_visible` 默认扩展点。
 - `PreloadMemoryTool`：作为不可见 request processor，在每次模型请求前用当前用户 query 搜索 memory，并注入 system prompt。
-- `LoadArtifactsTool`：读取当前 session artifact。
+- `LoadArtifactsTool`：读取当前 session artifact，并在 request preprocessing 阶段把可用 artifact 名称注入 system prompt。
 - `AgentTool`：把 agent 包装成可调用工具。
 - `ExitLoopTool`：让模型显式结束当前 tool loop。
 - parallel function calls 基础支持：同一个模型响应中的多个 tool call 会在下一轮模型请求前全部执行并进入 session。
@@ -125,7 +125,7 @@ Phase 2 的目标是增强 `LlmAgent` 的模型上下文、结构化输出、多
 - `PreloadMemoryTool` 不暴露为模型可调用 function tool，这一点贴近 Google ADK；它只在 request preprocessing 阶段运行。
 - 当前 parallel function calls 是“同一轮多个工具调用全部执行”的语义，不保证真正并发执行。后续如果工具是 async，可再扩展为并发调度。
 - `AgentTool` 第一版使用轻量 `InvocationContext` 调用被包装 agent，后续可以增强为更完整的上下文继承和 schema 配置。
-- `artifact instruction 注入` 尚未实现；当前通过 `LoadArtifactsTool` 主动读取 artifact。
+- artifact instruction 第一版由 `LoadArtifactsTool::process_request` 实现，只注入当前 session 可用 artifact 名称，不把 artifact 内容自动塞进上下文。
 - contents processor 已有 current-turn、partial 过滤、foreign agent event 转换，但 branch filtering、internal event filtering、history 压缩/摘要仍保留给后续阶段。
 
 ## content 模块

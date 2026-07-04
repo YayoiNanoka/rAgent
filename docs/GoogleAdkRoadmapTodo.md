@@ -37,7 +37,7 @@
 
 - [x] 支持 `InstructionProvider`。
 - [x] 支持 `GlobalInstruction`。
-- [ ] 支持 artifact instruction 注入。
+- [x] 支持 artifact instruction 注入。
 - [x] 支持 `InputSchema`。
 - [x] 支持 `OutputSchema`。
 - [x] 支持 `OutputKey`，把模型最终输出写入 state。
@@ -158,13 +158,13 @@
 Phase 1 已完成。Phase 2 已完成 dynamic instruction、structured output、transfer policy、内置工具、parallel function calls 和 response metadata 的基础能力。下一步建议继续补齐 Phase 2 剩余能力，优先顺序如下：
 
 1. artifact instruction 注入。
-2. contents processor 高级能力：
+1. contents processor 高级能力：
    - branch filtering
    - internal event filtering
    - long running / async tool response 重排
    - history 压缩或摘要策略
-3. 让 `AgentTool` 支持更完整的上下文继承和可配置输入/输出 schema。
-4. 让 `PreloadMemoryTool` 支持更强的检索策略，例如 top_k、score threshold、向量检索 backend。
-5. 扩展 OpenAI-compatible / 其他 adapter 的 metadata 映射。
+2. 让 `AgentTool` 支持更完整的上下文继承和可配置输入/输出 schema。
+3. 让 `PreloadMemoryTool` 支持更强的检索策略，例如 top_k、score threshold、向量检索 backend。
+4. 扩展 OpenAI-compatible / 其他 adapter 的 metadata 映射。
 
 原因是 Phase 2 的主链路能力已经基本补齐，剩余部分更偏向上下文质量、检索质量和 adapter 丰富度。
