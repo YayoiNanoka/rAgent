@@ -106,6 +106,7 @@ fn test_telemetry_records_span_order_and_model_usage() {
                         completion_tokens: 4,
                         total_tokens: 14,
                     }),
+                    metadata: None,
                 },
             ],
         ))),

@@ -55,19 +55,78 @@ src/
 当前已经有实际数据结构的模块是：
 
 - `content`：消息内容模型。
-- `model`：LLM 请求和响应边界。
+- `model`：LLM 请求和响应边界、模型配置和模型工厂。
 - `event`：ADK 内部事件模型。
-- `session`：会话、状态和内存会话存储。
+- `session`：会话、状态、内存会话存储和数据库会话存储。
 - `artifact`：运行产物存储抽象、内存实现和 context facade。
 - `memory`：长期记忆存储抽象、内存实现和读取工具。
-- `agent`：Agent 抽象、调用上下文和自定义 Agent。
+- `agent`：Agent 抽象、调用上下文、自定义 Agent 和 AgentLoader。
 - `runner`：一次用户输入的运行编排。
 - `llm_agent`：基于模型的最小 Agent 实现。
-- `tool`：可被模型调用的工具抽象和工具运行上下文。
+- `tool`：可被模型调用的工具抽象、工具运行上下文、Toolset 和工具注册表。
 - `plugin`：全局插件接口和插件调度器。
 - `server`：基于 axum 的最小 REST / SSE runtime。
 - `telemetry`：运行观测抽象、no-op 实现和测试实现。
 - `error`：基础错误类型和 `Result<T>` 别名。
+
+## 阶段增量设计
+
+本节用于记录每个 phase 完成后新增的设计。后续每完成一个 phase，都在这里追加对应小节，避免主文档只描述早期骨架。
+
+### Phase 1：SDK 可用性补齐
+
+Phase 1 的目标是把“手写代码组装一个 demo”的骨架，推进到“可以通过 loader/config/registry 组织 SDK 应用”的形态。
+
+本阶段新增：
+
+- `AgentLoader`：统一 agent 加载入口。
+- `SingleAgentLoader` / `MultiAgentLoader`：分别支持单 root agent 和多 agent registry。
+- `TomlAgentLoader`：从 TOML 配置构造第一版 `LlmAgent`。
+- `ModelFactory` / `DefaultModelFactory`：从 `ModelConfig` 构造具体 `Model`。
+- `GenerateContentConfig`：表达 temperature、top_p、max_output_tokens、stop_sequences 等通用生成参数。
+- `Toolset` / `StaticToolset` / `FilterToolset`：支持根据 context 动态决定本轮暴露给模型的工具。
+- `ToolRegistry` / `ToolsetRegistry`：让配置文件可以通过名称引用代码中注册的工具和工具集。
+- scoped state：支持 `app:`、`user:`、`temp:` 状态作用域。
+- `DatabaseSessionService<S: SessionStore>`：数据库版 session service 的通用上层实现。
+- `SqliteSessionStore`：第一版 SQLite 存储后端。
+
+本阶段也把 agent 持有方式从 `Box<dyn Agent>` 调整为 `Arc<dyn Agent>`，让 loader、runner、server 和多 agent registry 可以共享 agent 实例。
+
+设计取舍：
+
+- 配置文件第一版只支持 `LlmAgent`，不支持 workflow/custom/remote agent。
+- model adapter 不给 Gemini 特殊优待，采用 protocol-based 扩展方向；当前 `DefaultModelFactory` 支持 `openai-compatible`。
+- Toolset 只解决“本轮暴露哪些工具”，不实现 sandbox runtime。后续 sandbox 可以接在 tool visibility 校验之后、tool 执行之前。
+- SQLite 是第一版测试和本地开发后端。`SessionStore` trait 用于后续接入 Postgres/MySQL/cloud store。
+
+### Phase 2：LlmAgent 与 Tool 能力增强
+
+Phase 2 的目标是增强 `LlmAgent` 的模型上下文、结构化输出、多 agent 转交和内置工具能力，让 SDK 更接近 Google ADK 的核心使用方式。
+
+本阶段新增：
+
+- `GlobalInstruction`：`LlmAgentConfig.global_instruction` 会在 agent 本地 `system_prompt` 之前进入本轮 system prompt。
+- `InstructionProvider`：通过闭包基于 `InvocationContext` 和 session snapshot 动态生成 instruction。
+- `InputSchema` / `OutputSchema` / `OutputKey`：表达 agent 输入输出约束，并支持把最终输出写入 state。
+- OpenAI-compatible structured output：没有工具时使用 adapter 原生 `response_format`。
+- `set_model_response` 内部工具：当 `OutputSchema` 和业务 tools 同时存在时，要求模型用内部工具提交最终结构化输出。
+- `TransferPolicy`：控制 `transfer_to_agent` 是否暴露 sub agent、parent agent 和 peer agent。
+- parent / peer relationship：`Runner` 会根据 agent tree 在 `InvocationContext` 中填充 parent 和 peers。
+- request processor：`Tool` 增加 `process_request` 和 `is_model_visible` 默认扩展点。
+- `PreloadMemoryTool`：作为不可见 request processor，在每次模型请求前用当前用户 query 搜索 memory，并注入 system prompt。
+- `LoadArtifactsTool`：读取当前 session artifact。
+- `AgentTool`：把 agent 包装成可调用工具。
+- `ExitLoopTool`：让模型显式结束当前 tool loop。
+- parallel function calls 基础支持：同一个模型响应中的多个 tool call 会在下一轮模型请求前全部执行并进入 session。
+- `LlmResponseMetadata`：支持 finish reason、model version、structured model error、citation 和 grounding metadata。
+
+设计取舍：
+
+- `PreloadMemoryTool` 不暴露为模型可调用 function tool，这一点贴近 Google ADK；它只在 request preprocessing 阶段运行。
+- 当前 parallel function calls 是“同一轮多个工具调用全部执行”的语义，不保证真正并发执行。后续如果工具是 async，可再扩展为并发调度。
+- `AgentTool` 第一版使用轻量 `InvocationContext` 调用被包装 agent，后续可以增强为更完整的上下文继承和 schema 配置。
+- `artifact instruction 注入` 尚未实现；当前通过 `LoadArtifactsTool` 主动读取 artifact。
+- contents processor 已有 current-turn、partial 过滤、foreign agent event 转换，但 branch filtering、internal event filtering、history 压缩/摘要仍保留给后续阶段。
 
 ## content 模块
 
@@ -174,6 +233,7 @@ pub struct LlmRequest {
     pub system_prompt: Option<String>,
     pub contents: Vec<Content>,
     pub tools: Vec<ToolDeclaration>,
+    pub generate_content_config: Option<GenerateContentConfig>,
 }
 ```
 
@@ -183,8 +243,9 @@ pub struct LlmRequest {
 - `system_prompt`：本次请求的系统提示词。
 - `contents`：发给模型的上下文消息列表。
 - `tools`：本次请求暴露给模型的工具声明。
+- `generate_content_config`：本次请求的通用生成参数。
 
-后续版本会在这里扩展生成配置、streaming 配置等字段。
+`LlmRequest` 不保存 `api_key` 或 `base_url`。这些是具体 model adapter 的连接配置，放在 `ModelConfig` 和具体 `Model` 实例中。
 
 ### LlmResponse
 
@@ -234,6 +295,40 @@ pub trait Model: Send + Sync {
 ### ModelConfig
 
 `ModelConfig` 是模型配置数据，包含 provider、protocol、model、base url、api key 环境变量名等字段。它描述“如何创建一个模型”，但它本身不负责调用模型。
+
+### GenerateContentConfig
+
+`GenerateContentConfig` 是通用生成参数：
+
+```rust
+pub struct GenerateContentConfig {
+    pub temperature: Option<f64>,
+    pub top_p: Option<f64>,
+    pub max_output_tokens: Option<u32>,
+    pub stop_sequences: Vec<String>,
+}
+```
+
+它放在 `LlmAgentConfig` 中，运行时进入 `LlmRequest.generate_content_config`。具体 model adapter 负责把这些通用字段转换成目标协议字段。例如 OpenAI-compatible adapter 会转换成 `temperature`、`top_p`、`max_tokens` 和 `stop`。
+
+### ModelFactory
+
+`ModelFactory` 把配置数据转换成可运行的模型实例：
+
+```rust
+pub trait ModelFactory: Send + Sync {
+    fn create(&self, config: ModelConfig) -> Result<Box<dyn Model>>;
+}
+```
+
+`DefaultModelFactory` 当前支持：
+
+```text
+protocol = "openai-compatible"
+protocol = "openai-chat-completions"
+```
+
+后续新增 Anthropic、Gemini GenerateContent、CLI、custom HTTP 等协议时，应优先扩展 factory，而不是把 provider 分支写进 `LlmAgent`。
 
 ### FakeModel
 
@@ -294,8 +389,10 @@ pub struct LlmAgentConfig {
     pub description: String,
     pub system_prompt: String,
     pub model: Box<dyn Model>,
+    pub generate_content_config: Option<GenerateContentConfig>,
     pub tools: Vec<Box<dyn Tool>>,
-    pub sub_agents: Vec<Box<dyn Agent>>,
+    pub toolsets: Vec<Arc<dyn Toolset>>,
+    pub sub_agents: Vec<Arc<dyn Agent>>,
     pub max_steps: usize,
     pub include_contents: IncludeContents,
     pub callbacks: LlmAgentCallbacks,
@@ -303,6 +400,8 @@ pub struct LlmAgentConfig {
 ```
 
 `system_prompt` 是 agent 的稳定系统提示词。它会进入 `LlmRequest.system_prompt`，不会混入 `contents`。
+
+`tools` 是静态工具列表。`toolsets` 是动态工具提供器，`LlmAgent` 每次构造 `LlmRequest` 前都会根据当前 context 解析本轮 visible tools。
 
 ### LlmAgentCallbacks
 
@@ -484,7 +583,7 @@ app_name + user_id -> memory entries
 
 ## tool 模块
 
-`tool` 模块描述“模型可以调用什么能力”。当前先实现单 agent tool list、函数工具、tool schema、tool confirmation、long running tool 和 transfer tool，不实现完整 Toolset / 权限系统。
+`tool` 模块描述“模型可以调用什么能力”。当前实现了静态工具、动态 Toolset、函数工具、tool schema、tool confirmation、long running tool 和 transfer tool。
 
 ### Tool
 
@@ -500,7 +599,7 @@ pub trait Tool {
 }
 ```
 
-当前 `Tool` 直接挂在 `LlmAgentConfig.tools` 下。也就是说，第一版里 agent 的 tool list 就是该 agent 暴露给模型的工具边界。
+`Tool` 可以直接挂在 `LlmAgentConfig.tools` 下，也可以由 `Toolset` 动态返回。`LlmAgent` 每轮都会解析当前 visible tools，并把它们转换成 `ToolDeclaration` 暴露给模型。
 
 `confirmation` 默认返回 `None`。如果工具返回 `Some(ToolConfirmation)`，`LlmAgent` 会先生成确认请求事件，而不是立即执行真实工具动作。
 
@@ -635,6 +734,43 @@ ctx.actions.transfer_to_agent = Some(agent_name)
 ### ToolDeclaration
 
 `ToolDeclaration` 是暴露给模型的工具声明，包含 name、description、可选 input schema 和可选 output schema。
+
+### Toolset
+
+`Toolset` 是工具集合提供器：
+
+```rust
+pub trait Toolset: Send + Sync {
+    fn name(&self) -> &str;
+    fn tools(&self, ctx: &ToolsetContext) -> Result<Vec<Arc<dyn Tool>>>;
+}
+```
+
+`ToolsetContext` 包含当前 app、user、session、invocation、agent 名称和 session 快照。Toolset 可以根据这些信息动态决定本轮返回哪些工具。
+
+当前有：
+
+- `StaticToolset`：固定返回一组工具。
+- `allowed_tools_predicate`：根据工具名构造 predicate。
+- `filter_toolset`：用 predicate 包装已有 Toolset。
+
+动态工具解析流程：
+
+```text
+LlmAgent
+  -> resolve_tools(ctx, session_snapshot)
+  -> static tools + toolsets.tools(ctx)
+  -> 去重并生成 ToolDeclaration
+  -> 放入 LlmRequest.tools
+  -> model 返回 ToolCall
+  -> 只允许执行本轮 visible tools 中存在的工具
+```
+
+因此 tool visibility 不是由 LLM 决定，而是由 ADK runtime 根据 context 和配置决定。
+
+### ToolRegistry
+
+`ToolRegistry` 和 `ToolsetRegistry` 用于配置加载。TOML 配置只能引用工具名，不能直接写 Rust 闭包，所以 loader 通过 registry 把名称解析为真实工具对象。
 
 ## event 模块
 
@@ -837,6 +973,17 @@ pub type State = HashMap<String, serde_json::Value>;
 
 第一版使用 `HashMap<String, Value>` 表示 session 状态。它和 `events` 不同：`events` 记录发生过什么，`state` 记录当前保存了什么。
 
+当前支持 scoped state key：
+
+```text
+app:   app 级状态，跨用户和 session 共享。
+user:  user 级状态，同一 app + user 下跨 session 共享。
+temp:  临时状态，不持久化到 session state 或 event state_delta。
+其他 key：session 级状态，只属于当前 session。
+```
+
+`temp:` 的语义是本轮运行内部临时值。`append_event` 时会过滤掉 `temp:` state delta，避免它进入持久化状态和事件历史。
+
 ### SessionService
 
 `SessionService` 是会话存储接口：
@@ -870,6 +1017,34 @@ Arc<RwLock<HashMap<SessionKey, Session>>>
 2. 把 event.actions.state_delta 合并到 session.state
 ```
 
+对于 scoped state：
+
+- `app:` 会进入 app 级共享 state。
+- `user:` 会进入 app + user 级共享 state。
+- session key 会进入当前 session state。
+- `temp:` 会被丢弃。
+
+### DatabaseSessionService
+
+`DatabaseSessionService<S: SessionStore>` 是数据库版 session service 的通用上层实现。它仍然实现 `SessionService`，因此 `Runner` 不需要关心底层是内存、SQLite 还是未来的 Postgres/cloud store。
+
+第一版底层实现是 `SqliteSessionStore`：
+
+```text
+SessionService
+  -> DatabaseSessionService<S: SessionStore>
+    -> SqliteSessionStore
+```
+
+SQLite 存储内容：
+
+- `sessions`：session 元数据和 session state 快照。
+- `events`：按追加顺序保存 event JSON。
+- `app_states`：app scoped state。
+- `user_states`：user scoped state。
+
+`events` 是历史事实，`state_json` 是当前状态快照。`append_event` 在事务里插入 event、合并 state delta，并更新 state snapshot。
+
 ## agent 模块
 
 `agent` 模块定义 Agent 的统一运行协议。
@@ -899,7 +1074,7 @@ pub struct InvocationContext {
 pub trait Agent: Send + Sync {
     fn name(&self) -> &str;
     fn description(&self) -> &str;
-    fn sub_agents(&self) -> &[Box<dyn Agent>];
+    fn sub_agents(&self) -> &[Arc<dyn Agent>];
     fn run(&self, ctx: InvocationContext) -> Result<Vec<Event>>;
     fn run_stream(&self, ctx: InvocationContext) -> EventStream<'_>;
     fn run_async_stream(&self, ctx: InvocationContext) -> AsyncEventStream<'_>;
@@ -909,6 +1084,26 @@ pub trait Agent: Send + Sync {
 `run_stream` 是同步 iterator-like 事件流接口，返回 `Iterator<Item = Result<Event>>`。`run_async_stream` 是 async stream 接口，用于 server SSE 和真实模型 streaming。`run` 是兼容 API，默认收集事件结果并返回 `Vec<Event>`。
 
 `find_agent(root, name)` 会从 agent tree 中按名称递归查找 agent。`Runner` 使用它处理 agent transfer 和 session history 续跑。
+
+### AgentLoader
+
+`AgentLoader` 是 agent 加载入口：
+
+```rust
+pub trait AgentLoader: Send + Sync {
+    fn list_agents(&self) -> Result<Vec<String>>;
+    fn load_agent(&self, name: &str) -> Result<Arc<dyn Agent>>;
+    fn root_agent(&self) -> Result<Arc<dyn Agent>>;
+}
+```
+
+当前实现：
+
+- `SingleAgentLoader`：包装一个 root agent。
+- `MultiAgentLoader`：按名称管理多个 agent。
+- `TomlAgentLoader`：从 TOML 配置构造 `LlmAgent` tree。
+
+agent tree 中的 name 必须唯一。`validate_agent_names` 会递归检查重复名称，避免 transfer 或 loader lookup 产生歧义。
 
 ### CustomAgent
 
@@ -926,8 +1121,10 @@ pub struct LlmAgentConfig {
     pub description: String,
     pub system_prompt: String,
     pub model: Box<dyn Model>,
+    pub generate_content_config: Option<GenerateContentConfig>,
     pub tools: Vec<Box<dyn Tool>>,
-    pub sub_agents: Vec<Box<dyn Agent>>,
+    pub toolsets: Vec<Arc<dyn Toolset>>,
+    pub sub_agents: Vec<Arc<dyn Agent>>,
     pub max_steps: usize,
     pub include_contents: IncludeContents,
     pub callbacks: LlmAgentCallbacks,
@@ -1057,7 +1254,7 @@ tool.run
 ```rust
 pub struct Runner<S: SessionService> {
     pub app_name: String,
-    pub root_agent: Box<dyn Agent>,
+    pub root_agent: Arc<dyn Agent>,
     pub session_service: S,
     pub auto_create_session: bool,
     pub artifact_service: Arc<dyn ArtifactService>,
@@ -1067,7 +1264,7 @@ pub struct Runner<S: SessionService> {
 }
 ```
 
-`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service`、`memory_service` 和 `telemetry` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Box<dyn Agent>`，因为 Runner 只需要通过 Agent 协议调用它。
+`session_service` 使用泛型 `S: SessionService`，这样 Runner 不绑定某个具体存储实现。`artifact_service`、`memory_service` 和 `telemetry` 使用 trait object，和 Google ADK 中 Runner 持有 service interface 的设计更接近。`plugin_manager` 是全局插件调度器。`root_agent` 使用 `Arc<dyn Agent>`，这样 Runner、AgentLoader、server runtime 和多 agent registry 可以共享同一个 agent 实例。
 
 ### Runner::run / run_async_stream
 
