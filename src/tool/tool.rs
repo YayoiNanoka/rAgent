@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::Result;
+use crate::{Result, model::LlmRequest};
 
 use super::{ToolConfirmation, ToolContext};
 
@@ -23,6 +23,14 @@ pub trait Tool: Send + Sync {
 
     fn confirmation(&self, _args: &Value) -> Option<ToolConfirmation> {
         None
+    }
+
+    fn is_model_visible(&self) -> bool {
+        true
+    }
+
+    fn process_request(&self, _ctx: &mut ToolContext, _request: &mut LlmRequest) -> Result<()> {
+        Ok(())
     }
 
     fn run(&self, ctx: &mut ToolContext, args: Value) -> Result<Value>;

@@ -109,17 +109,17 @@ impl LlmAgent {
 
     fn build_request(
         &self,
-        _ctx: &InvocationContext,
+        ctx: &InvocationContext,
         session_snapshot: &Session,
         visible_tools: &[Arc<dyn Tool>],
     ) -> Result<LlmRequest> {
         let use_set_model_response = visible_tools
             .iter()
             .any(|tool| tool.name() == SET_MODEL_RESPONSE_TOOL_NAME);
-        Ok(LlmRequest {
+        let mut request = LlmRequest {
             model: self.model.name().to_string(),
             system_prompt: self.render_system_prompt(
-                _ctx,
+                ctx,
                 session_snapshot,
                 use_set_model_response,
             )?,
@@ -135,7 +135,22 @@ impl LlmAgent {
             } else {
                 None
             },
-        })
+        };
+
+        let mut tool_ctx = ToolContext {
+            invocation_id: ctx.invocation_id.clone(),
+            tool_call_id: None,
+            session_snapshot: session_snapshot.clone(),
+            actions: EventActions::default(),
+            confirmation: None,
+            artifacts: ctx.artifacts.clone(),
+            memory: ctx.memory.clone(),
+        };
+        for tool in visible_tools {
+            tool.process_request(&mut tool_ctx, &mut request)?;
+        }
+
+        Ok(request)
     }
 
     fn render_system_prompt(
@@ -221,6 +236,7 @@ impl LlmAgent {
     fn tool_declarations(&self, tools: &[Arc<dyn Tool>]) -> Vec<ToolDeclaration> {
         tools
             .iter()
+            .filter(|tool| tool.is_model_visible())
             .map(|tool| ToolDeclaration {
                 name: tool.name().to_string(),
                 description: tool.description().to_string(),
@@ -985,7 +1001,9 @@ fn tool_calls_from_event(event: &Event) -> Vec<ToolCall> {
 }
 
 fn should_end_after_tool_event(event: &Event) -> bool {
-    event.actions.transfer_to_agent.is_some() || !event.actions.long_running_tool_ids.is_empty()
+    event.actions.skip_summarization
+        || event.actions.transfer_to_agent.is_some()
+        || !event.actions.long_running_tool_ids.is_empty()
 }
 
 fn parse_json_text_content(content: &Content) -> Result<Value> {
