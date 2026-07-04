@@ -12,6 +12,6 @@ pub use callback::{
     BeforeModelCallback, BeforeToolCallback, LlmAgentCallbacks, OnModelErrorCallback,
     OnToolErrorCallback,
 };
-pub use config::{InstructionProvider, LlmAgentConfig};
+pub use config::{InstructionProvider, LlmAgentConfig, TransferPolicy};
 pub use include_contents::IncludeContents;
 pub use module::MODULE;

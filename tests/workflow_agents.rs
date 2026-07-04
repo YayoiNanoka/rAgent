@@ -40,6 +40,8 @@ fn context() -> InvocationContext {
         invocation_id: "invocation-1".to_string(),
         session_snapshot: Session::new("demo_app", "user-1", "session-1"),
         agent_name: "workflow".to_string(),
+        parent_agent_name: None,
+        peer_agent_names: Vec::new(),
         user_input: text_content(Role::User, "run workflow"),
         artifacts: ArtifactFacade::new_in_memory("demo_app", "user-1", "session-1"),
         memory: MemoryFacade::new_in_memory("demo_app", "user-1"),

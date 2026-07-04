@@ -66,6 +66,7 @@ fn main() -> Result<()> {
         tools: vec![Box::new(GetTimeTool)],
         toolsets: Vec::new(),
         sub_agents: Vec::new(),
+        transfer_policy: Default::default(),
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),

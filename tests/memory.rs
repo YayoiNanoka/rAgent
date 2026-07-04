@@ -129,6 +129,7 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
         tools: vec![Box::new(LoadMemoryTool::new())],
         toolsets: Vec::new(),
         sub_agents: Vec::new(),
+        transfer_policy: Default::default(),
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),

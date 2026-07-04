@@ -145,6 +145,7 @@ impl TomlAgentBuilder {
             tools: Vec::new(),
             toolsets,
             sub_agents,
+            transfer_policy: Default::default(),
             max_steps: config.max_steps.unwrap_or(8),
             include_contents: parse_include_contents(config.include_contents.as_deref())?,
             callbacks: LlmAgentCallbacks::default(),

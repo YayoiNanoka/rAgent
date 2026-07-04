@@ -119,6 +119,7 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
         tools: Vec::new(),
         toolsets: Vec::new(),
         sub_agents: Vec::new(),
+        transfer_policy: Default::default(),
         max_steps: 1,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),

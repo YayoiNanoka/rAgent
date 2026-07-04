@@ -13,6 +13,8 @@ pub struct InvocationContext {
     pub invocation_id: String,
     pub session_snapshot: Session,
     pub agent_name: String,
+    pub parent_agent_name: Option<String>,
+    pub peer_agent_names: Vec<String>,
     pub user_input: Content,
     pub artifacts: ArtifactFacade,
     pub memory: MemoryFacade,
@@ -24,6 +26,8 @@ impl InvocationContext {
     pub fn for_agent(&self, agent_name: impl Into<String>) -> Self {
         let mut ctx = self.clone();
         ctx.agent_name = agent_name.into();
+        ctx.parent_agent_name = None;
+        ctx.peer_agent_names = Vec::new();
         ctx
     }
 }

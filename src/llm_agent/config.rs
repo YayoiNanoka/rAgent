@@ -15,6 +15,23 @@ use super::{IncludeContents, LlmAgentCallbacks};
 pub type InstructionProvider =
     Arc<dyn Fn(&InvocationContext, &Session) -> Result<Option<String>> + Send + Sync>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransferPolicy {
+    pub allow_sub_agents: bool,
+    pub allow_parent: bool,
+    pub allow_peers: bool,
+}
+
+impl Default for TransferPolicy {
+    fn default() -> Self {
+        Self {
+            allow_sub_agents: true,
+            allow_parent: false,
+            allow_peers: false,
+        }
+    }
+}
+
 pub struct LlmAgentConfig {
     pub name: String,
     pub description: String,
@@ -26,6 +43,7 @@ pub struct LlmAgentConfig {
     pub tools: Vec<Box<dyn Tool>>,
     pub toolsets: Vec<Arc<dyn Toolset>>,
     pub sub_agents: Vec<Arc<dyn Agent>>,
+    pub transfer_policy: TransferPolicy,
     pub max_steps: usize,
     pub include_contents: IncludeContents,
     pub callbacks: LlmAgentCallbacks,

@@ -25,7 +25,8 @@ use crate::{
 };
 
 use super::{
-    IncludeContents, InstructionProvider, LlmAgentCallbacks, LlmAgentConfig, contents_processor,
+    IncludeContents, InstructionProvider, LlmAgentCallbacks, LlmAgentConfig, TransferPolicy,
+    contents_processor,
     structured_output::{
         SET_MODEL_RESPONSE_INSTRUCTION, SET_MODEL_RESPONSE_TOOL_NAME, SetModelResponseTool,
         structured_final_event,
@@ -45,6 +46,7 @@ pub struct LlmAgent {
     tools: Vec<Arc<dyn Tool>>,
     toolsets: Vec<Arc<dyn Toolset>>,
     sub_agents: Vec<Arc<dyn Agent>>,
+    transfer_policy: TransferPolicy,
     max_steps: usize,
     include_contents: IncludeContents,
     callbacks: LlmAgentCallbacks,
@@ -60,25 +62,11 @@ struct ConfirmedToolCall {
 
 impl LlmAgent {
     pub fn new(config: LlmAgentConfig) -> Self {
-        let mut tools = config
+        let tools = config
             .tools
             .into_iter()
             .map(IntoToolArc::into_tool_arc)
             .collect::<Vec<_>>();
-        let transfer_targets = config
-            .sub_agents
-            .iter()
-            .map(|agent| agent.name().to_string())
-            .collect::<Vec<_>>();
-
-        if !transfer_targets.is_empty()
-            && !tools
-                .iter()
-                .any(|tool| tool.name() == TRANSFER_TO_AGENT_TOOL_NAME)
-        {
-            tools.push(Arc::new(TransferToAgentTool::new(transfer_targets)));
-        }
-
         Self {
             name: config.name,
             description: config.description,
@@ -90,6 +78,7 @@ impl LlmAgent {
             tools,
             toolsets: config.toolsets,
             sub_agents: config.sub_agents,
+            transfer_policy: config.transfer_policy,
             max_steps: config.max_steps,
             include_contents: config.include_contents,
             callbacks: config.callbacks,
@@ -204,6 +193,16 @@ impl LlmAgent {
             tools.extend(toolset.tools(&toolset_ctx)?);
         }
 
+        if !tools
+            .iter()
+            .any(|tool| tool.name() == TRANSFER_TO_AGENT_TOOL_NAME)
+        {
+            let transfer_targets = self.transfer_targets(ctx);
+            if !transfer_targets.is_empty() {
+                tools.push(Arc::new(TransferToAgentTool::new(transfer_targets)));
+            }
+        }
+
         let mut names = std::collections::HashSet::new();
         for tool in &tools {
             let name = tool.name().to_string();
@@ -213,6 +212,27 @@ impl LlmAgent {
         }
 
         Ok(tools)
+    }
+
+    fn transfer_targets(&self, ctx: &InvocationContext) -> Vec<String> {
+        let mut targets = Vec::new();
+        if self.transfer_policy.allow_sub_agents {
+            targets.extend(self.sub_agents.iter().map(|agent| agent.name().to_string()));
+        }
+        if self.transfer_policy.allow_parent {
+            if let Some(parent) = &ctx.parent_agent_name {
+                targets.push(parent.clone());
+            }
+        }
+        if self.transfer_policy.allow_peers {
+            targets.extend(ctx.peer_agent_names.iter().cloned());
+        }
+
+        let mut seen = std::collections::HashSet::new();
+        targets
+            .into_iter()
+            .filter(|target| seen.insert(target.clone()))
+            .collect()
     }
 
     fn request_tools(&self, mut visible_tools: Vec<Arc<dyn Tool>>) -> Result<Vec<Arc<dyn Tool>>> {

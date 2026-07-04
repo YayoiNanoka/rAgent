@@ -60,6 +60,8 @@ impl Tool for AgentTool {
             invocation_id: ctx.invocation_id.clone(),
             session_snapshot: ctx.session_snapshot.clone(),
             agent_name: self.agent.name().to_string(),
+            parent_agent_name: None,
+            peer_agent_names: Vec::new(),
             user_input,
             artifacts: ctx.artifacts.clone(),
             memory: ctx.memory.clone(),

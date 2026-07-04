@@ -529,6 +529,7 @@ impl<S: SessionService> Runner<S> {
         agent_name: &str,
         user_input: Content,
     ) -> InvocationContext {
+        let relationships = agent_relationships(self.root_agent.as_ref(), agent_name);
         InvocationContext {
             app_name: self.app_name.clone(),
             user_id: user_id.to_string(),
@@ -536,6 +537,12 @@ impl<S: SessionService> Runner<S> {
             invocation_id: invocation_id.to_string(),
             session_snapshot,
             agent_name: agent_name.to_string(),
+            parent_agent_name: relationships
+                .as_ref()
+                .and_then(|relationship| relationship.parent.clone()),
+            peer_agent_names: relationships
+                .map(|relationship| relationship.peers)
+                .unwrap_or_default(),
             user_input,
             artifacts: ArtifactFacade::new(
                 self.app_name.clone(),
@@ -595,4 +602,47 @@ fn last_transfer_target(events: &[Event]) -> Option<String> {
         .iter()
         .rev()
         .find_map(|event| event.actions.transfer_to_agent.clone())
+}
+
+struct AgentRelationships {
+    parent: Option<String>,
+    peers: Vec<String>,
+}
+
+fn agent_relationships(root: &dyn Agent, agent_name: &str) -> Option<AgentRelationships> {
+    if root.name() == agent_name {
+        return Some(AgentRelationships {
+            parent: None,
+            peers: Vec::new(),
+        });
+    }
+
+    find_agent_relationships_inner(root, agent_name)
+}
+
+fn find_agent_relationships_inner(
+    parent: &dyn Agent,
+    agent_name: &str,
+) -> Option<AgentRelationships> {
+    let children = parent.sub_agents();
+    for child in children {
+        if child.name() == agent_name {
+            return Some(AgentRelationships {
+                parent: Some(parent.name().to_string()),
+                peers: children
+                    .iter()
+                    .filter(|peer| peer.name() != agent_name)
+                    .map(|peer| peer.name().to_string())
+                    .collect(),
+            });
+        }
+    }
+
+    for child in children {
+        if let Some(relationships) = find_agent_relationships_inner(child.as_ref(), agent_name) {
+            return Some(relationships);
+        }
+    }
+
+    None
 }

@@ -159,6 +159,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
         tools: Vec::new(),
         toolsets: Vec::new(),
         sub_agents: vec![Arc::new(child)],
+        transfer_policy: Default::default(),
         max_steps: 4,
         include_contents: IncludeContents::Default,
         callbacks: LlmAgentCallbacks::default(),
