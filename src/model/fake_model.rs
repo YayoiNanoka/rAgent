@@ -32,6 +32,7 @@ impl FakeModel {
             content: None,
             partial: false,
             usage: None,
+            metadata: None,
         });
 
         Self {
@@ -48,6 +49,7 @@ impl FakeModel {
             content: None,
             partial: false,
             usage: None,
+            metadata: None,
         });
 
         Self {

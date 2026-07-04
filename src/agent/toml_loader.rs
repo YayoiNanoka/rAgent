@@ -137,7 +137,9 @@ impl TomlAgentBuilder {
         let agent = Arc::new(LlmAgent::new(LlmAgentConfig {
             name: config.name.unwrap_or_else(|| id.to_string()),
             description: config.description,
+            global_instruction: None,
             system_prompt: config.system_prompt.unwrap_or_default(),
+            instruction_provider: None,
             model,
             generate_content_config: config.generate_content_config.map(Into::into),
             tools: Vec::new(),

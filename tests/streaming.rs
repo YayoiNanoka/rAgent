@@ -98,18 +98,22 @@ fn llm_agent_turns_streaming_model_responses_into_partial_and_final_events() -> 
                 content: Some(text_content(Role::Model, "Hel")),
                 partial: true,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "Hello")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A streaming assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You stream.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),

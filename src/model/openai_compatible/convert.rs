@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use crate::{
     Error, Result,
     content::{Content, Part, Role, ToolCall},
-    model::{LlmRequest, LlmResponse, ModelUsage},
+    model::{LlmRequest, LlmResponse, LlmResponseMetadata, ModelUsage},
 };
 
 pub fn request_json(request: &LlmRequest) -> Value {
@@ -114,6 +114,33 @@ pub fn response_from_json(value: &Value) -> Result<LlmResponse> {
         },
         partial: false,
         usage: usage_from_json(value),
+        metadata: metadata_from_json(value),
+    })
+}
+
+fn metadata_from_json(value: &Value) -> Option<LlmResponseMetadata> {
+    let finish_reason = value
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|choices| choices.first())
+        .and_then(|choice| choice.get("finish_reason"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let model_version = value
+        .get("model")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+
+    if finish_reason.is_none() && model_version.is_none() {
+        return None;
+    }
+
+    Some(LlmResponseMetadata {
+        finish_reason,
+        model_version,
+        error: None,
+        citations: Vec::new(),
+        grounding_metadata: None,
     })
 }
 

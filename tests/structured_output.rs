@@ -68,13 +68,16 @@ fn output_schema_is_sent_to_model_and_output_key_stores_structured_result() {
             content: Some(text_content(Role::Model, r#"{"answer":"ok"}"#)),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -125,6 +128,7 @@ fn output_schema_with_tools_uses_set_model_response_fallback() {
                 content: Some(tool_call_content("get_weather", json!({ "city": "Tokyo" }))),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(tool_call_content(
@@ -133,6 +137,7 @@ fn output_schema_with_tools_uses_set_model_response_fallback() {
                 )),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -140,7 +145,9 @@ fn output_schema_with_tools_uses_set_model_response_fallback() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "Use tools when needed.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(WeatherTool)],

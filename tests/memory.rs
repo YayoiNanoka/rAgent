@@ -108,18 +108,22 @@ fn load_memory_tool_reads_memory_through_runner_context() -> Result<()> {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "You like Rust.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "Use memory when needed.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(LoadMemoryTool::new())],

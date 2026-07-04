@@ -56,6 +56,7 @@ fn fake_model_returns_configured_response_and_records_request() {
         content: Some(text_content(Role::Model, "fixed response")),
         partial: false,
         usage: None,
+        metadata: None,
     };
     let model = FakeModel::new("fake-model", response.clone());
     let request = LlmRequest {
@@ -79,13 +80,16 @@ fn llm_agent_builds_request_from_session_snapshot_and_returns_final_event() {
         content: Some(text_content(Role::Model, "answer from model")),
         partial: false,
         usage: None,
+        metadata: None,
     };
     let model = FakeModel::new("fake-model", response.clone());
     let model_handle = model.clone();
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -140,11 +144,14 @@ fn runner_persists_llm_agent_response() {
         content: Some(text_content(Role::Model, "answer from model")),
         partial: false,
         usage: None,
+        metadata: None,
     };
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(FakeModel::new("fake-model", response.clone())),
         generate_content_config: None,
         tools: Vec::new(),

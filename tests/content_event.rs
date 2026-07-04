@@ -78,6 +78,7 @@ fn llm_request_and_response_use_content_as_the_model_boundary() {
         content: Some(model_content.clone()),
         partial: false,
         usage: None,
+        metadata: None,
     };
 
     assert_eq!(request.model, "fake-model");

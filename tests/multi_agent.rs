@@ -137,6 +137,7 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
             content: Some(transfer_tool_call_content("child_agent")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
@@ -150,7 +151,9 @@ fn llm_agent_can_transfer_to_sub_agent_through_transfer_tool() {
     let root = LlmAgent::new(LlmAgentConfig {
         name: "root_agent".to_string(),
         description: "Root agent.".to_string(),
+        global_instruction: None,
         system_prompt: "Route to a sub agent when useful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),

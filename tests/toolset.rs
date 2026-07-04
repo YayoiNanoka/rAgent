@@ -70,13 +70,16 @@ fn dynamic_toolset_exposes_tools_from_current_session_state() {
             content: Some(text_content(Role::Model, "done")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "Assistant.".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -155,12 +158,15 @@ fn llm_agent_rejects_tool_call_that_was_not_visible_to_model() {
             content: Some(tool_call_content("hidden_tool")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "Assistant.".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),

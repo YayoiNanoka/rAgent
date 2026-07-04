@@ -82,6 +82,7 @@ async fn llm_agent_async_stream_yields_model_partials_before_final() {
                 }),
                 partial: true,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -90,13 +91,16 @@ async fn llm_agent_async_stream_yields_model_partials_before_final() {
                 }),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "llm".to_string(),
         description: "llm".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![],
@@ -142,6 +146,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                 }),
                 partial: true,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -154,6 +159,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                 }),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -162,6 +168,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                 }),
                 partial: true,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(Content {
@@ -170,6 +177,7 @@ async fn async_tool_loop_waits_for_final_tool_call() {
                 }),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -184,7 +192,9 @@ async fn async_tool_loop_waits_for_final_tool_call() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "llm".to_string(),
         description: "llm".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(tool)],

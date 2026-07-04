@@ -116,6 +116,7 @@ fn before_agent_callback_can_return_content_and_skip_agent_flow() {
             content: Some(text_content(Role::Model, "should not be used")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
@@ -126,7 +127,9 @@ fn before_agent_callback_can_return_content_and_skip_agent_flow() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -158,6 +161,7 @@ fn after_agent_callback_can_append_agent_event() {
             content: Some(text_content(Role::Model, "model response")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let mut callbacks = LlmAgentCallbacks::default();
@@ -167,7 +171,9 @@ fn after_agent_callback_can_append_agent_event() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -202,6 +208,7 @@ fn before_model_callback_can_return_cached_response_and_skip_model() {
             content: Some(text_content(Role::Model, "should not be used")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
@@ -211,12 +218,15 @@ fn before_model_callback_can_return_cached_response_and_skip_model() {
             content: Some(text_content(Role::Model, "cached response")),
             partial: false,
             usage: None,
+            metadata: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -248,6 +258,7 @@ fn after_model_callback_can_replace_model_response() {
             content: Some(text_content(Role::Model, "model response")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let mut callbacks = LlmAgentCallbacks::default();
@@ -256,12 +267,15 @@ fn after_model_callback_can_replace_model_response() {
             content: Some(text_content(Role::Model, "after model response")),
             partial: false,
             usage: None,
+            metadata: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -292,12 +306,15 @@ fn on_model_error_callback_can_recover_with_response() {
             content: Some(text_content(Role::Model, "recovered model response")),
             partial: false,
             usage: None,
+            metadata: None,
         }))
     }));
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(FailingModel),
         generate_content_config: None,
         tools: Vec::new(),
@@ -329,11 +346,13 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is cached weather.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -346,7 +365,9 @@ fn before_tool_callback_can_return_result_and_skip_tool() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(CountingWeatherTool {
@@ -391,11 +412,13 @@ fn after_tool_callback_can_replace_tool_result() {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is patched weather.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -408,7 +431,9 @@ fn after_tool_callback_can_replace_tool_result() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(CountingWeatherTool {
@@ -453,11 +478,13 @@ fn on_tool_error_callback_can_recover_with_result() {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is recovered weather.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -468,7 +495,9 @@ fn on_tool_error_callback_can_recover_with_result() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(FailingTool)],

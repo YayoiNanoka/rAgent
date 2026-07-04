@@ -38,7 +38,9 @@ fn agent(model: FakeModel) -> LlmAgent {
     LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(tool)],
@@ -63,6 +65,7 @@ fn noop_telemetry_does_not_affect_runner() {
                 content: Some(text_content(Role::Model, "hello")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ))),
         InMemorySessionService::new(),
@@ -92,6 +95,7 @@ fn test_telemetry_records_span_order_and_model_usage() {
                     content: Some(tool_call_content()),
                     partial: false,
                     usage: None,
+                    metadata: None,
                 },
                 LlmResponse {
                     content: Some(text_content(Role::Model, "It is sunny.")),

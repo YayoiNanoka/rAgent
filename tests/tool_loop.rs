@@ -61,11 +61,13 @@ fn llm_agent_runs_tool_loop_until_final_response() {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "It is sunny in Tokyo.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -73,7 +75,9 @@ fn llm_agent_runs_tool_loop_until_final_response() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(WeatherTool)],
@@ -151,13 +155,16 @@ fn llm_agent_errors_when_tool_loop_exceeds_max_steps() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(FakeModel::new(
             "fake-model",
             LlmResponse {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         )),
         generate_content_config: None,

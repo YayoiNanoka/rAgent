@@ -26,6 +26,7 @@ pub struct LlmResponse {
     pub content: Option<Content>,
     pub partial: bool,
     pub usage: Option<ModelUsage>,
+    pub metadata: Option<LlmResponseMetadata>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +34,30 @@ pub struct ModelUsage {
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
     pub total_tokens: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LlmResponseMetadata {
+    pub finish_reason: Option<String>,
+    pub model_version: Option<String>,
+    pub error: Option<ModelError>,
+    pub citations: Vec<CitationMetadata>,
+    pub grounding_metadata: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelError {
+    pub code: String,
+    pub message: String,
+    pub details: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CitationMetadata {
+    pub uri: Option<String>,
+    pub title: Option<String>,
+    pub start_index: Option<usize>,
+    pub end_index: Option<usize>,
 }
 
 pub fn llm_response_stream_from_result(

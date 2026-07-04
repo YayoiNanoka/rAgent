@@ -58,7 +58,9 @@ fn main() -> Result<()> {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A tool-using assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "Use tools when useful, then answer the user.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(GetTimeTool)],

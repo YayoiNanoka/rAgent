@@ -81,7 +81,9 @@ fn agent_with_prompt(
     LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: system_prompt.to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: Vec::new(),
@@ -102,6 +104,7 @@ fn system_prompt_injects_required_and_optional_state_values() {
         content: Some(text_content(Role::Model, "hello")),
         partial: false,
         usage: None,
+        metadata: None,
     };
     let model = FakeModel::new("fake-model", response);
     let model_handle = model.clone();
@@ -134,6 +137,7 @@ fn system_prompt_errors_when_required_state_value_is_missing() {
             content: Some(text_content(Role::Model, "hello")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let agent = agent_with_prompt("Reply to {missing_name}.", IncludeContents::Default, model);
@@ -154,6 +158,7 @@ fn include_contents_default_keeps_non_partial_history_in_order() {
             content: Some(text_content(Role::Model, "final")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
@@ -226,6 +231,7 @@ fn include_contents_none_keeps_current_turn_instead_of_current_invocation() {
             content: Some(text_content(Role::Model, "final")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();
@@ -289,6 +295,7 @@ fn include_contents_converts_foreign_agent_events_to_user_context() {
             content: Some(text_content(Role::Model, "final")),
             partial: false,
             usage: None,
+            metadata: None,
         },
     );
     let model_handle = model.clone();

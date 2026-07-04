@@ -25,7 +25,7 @@ use crate::{
 };
 
 use super::{
-    IncludeContents, LlmAgentCallbacks, LlmAgentConfig, contents_processor,
+    IncludeContents, InstructionProvider, LlmAgentCallbacks, LlmAgentConfig, contents_processor,
     structured_output::{
         SET_MODEL_RESPONSE_INSTRUCTION, SET_MODEL_RESPONSE_TOOL_NAME, SetModelResponseTool,
         structured_final_event,
@@ -37,7 +37,9 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub struct LlmAgent {
     name: String,
     description: String,
+    global_instruction: Option<String>,
     system_prompt: String,
+    instruction_provider: Option<InstructionProvider>,
     model: Box<dyn Model>,
     generate_content_config: Option<crate::model::GenerateContentConfig>,
     tools: Vec<Arc<dyn Tool>>,
@@ -80,7 +82,9 @@ impl LlmAgent {
         Self {
             name: config.name,
             description: config.description,
+            global_instruction: config.global_instruction,
             system_prompt: config.system_prompt,
+            instruction_provider: config.instruction_provider,
             model: config.model,
             generate_content_config: config.generate_content_config,
             tools,
@@ -114,8 +118,11 @@ impl LlmAgent {
             .any(|tool| tool.name() == SET_MODEL_RESPONSE_TOOL_NAME);
         Ok(LlmRequest {
             model: self.model.name().to_string(),
-            system_prompt: self
-                .render_system_prompt(session_snapshot, use_set_model_response)?,
+            system_prompt: self.render_system_prompt(
+                _ctx,
+                session_snapshot,
+                use_set_model_response,
+            )?,
             contents: contents_processor::build_contents(
                 self.include_contents,
                 &self.name,
@@ -133,19 +140,42 @@ impl LlmAgent {
 
     fn render_system_prompt(
         &self,
+        ctx: &InvocationContext,
         session_snapshot: &Session,
         use_set_model_response: bool,
     ) -> Result<Option<String>> {
-        if self.system_prompt.is_empty() {
-            return Ok(use_set_model_response.then(|| SET_MODEL_RESPONSE_INSTRUCTION.to_string()));
+        let mut instructions = Vec::new();
+
+        if let Some(global_instruction) = &self.global_instruction {
+            if !global_instruction.is_empty() {
+                instructions.push(render_state_template(global_instruction, session_snapshot)?);
+            }
         }
 
-        let mut prompt = render_state_template(&self.system_prompt, session_snapshot)?;
-        if use_set_model_response {
-            prompt.push_str("\n\n");
-            prompt.push_str(SET_MODEL_RESPONSE_INSTRUCTION);
+        if !self.system_prompt.is_empty() {
+            instructions.push(render_state_template(
+                &self.system_prompt,
+                session_snapshot,
+            )?);
         }
-        Ok(Some(prompt))
+
+        if let Some(provider) = &self.instruction_provider {
+            if let Some(instruction) = provider(ctx, session_snapshot)? {
+                if !instruction.is_empty() {
+                    instructions.push(instruction);
+                }
+            }
+        }
+
+        if use_set_model_response {
+            instructions.push(SET_MODEL_RESPONSE_INSTRUCTION.to_string());
+        }
+
+        if instructions.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(instructions.join("\n\n")))
+        }
     }
 
     fn resolve_tools(

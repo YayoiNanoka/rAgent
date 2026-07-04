@@ -51,6 +51,7 @@ impl OpenAiStreamingAggregator {
                             }),
                             partial: true,
                             usage: None,
+                            metadata: None,
                         });
                     }
                 }
@@ -118,6 +119,7 @@ impl OpenAiStreamingAggregator {
             }),
             partial: false,
             usage: None,
+            metadata: None,
         }))
     }
 }

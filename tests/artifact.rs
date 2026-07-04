@@ -107,11 +107,13 @@ fn tool_context_save_artifact_records_event_delta() {
                 content: Some(tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "saved")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
@@ -130,7 +132,9 @@ fn tool_context_save_artifact_records_event_delta() {
     let agent = LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: "You are helpful.".to_string(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(tool)],

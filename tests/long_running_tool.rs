@@ -77,7 +77,9 @@ fn long_running_agent(model: FakeModel) -> LlmAgent {
     LlmAgent::new(LlmAgentConfig {
         name: "assistant".to_string(),
         description: "A helpful assistant.".to_string(),
+        global_instruction: None,
         system_prompt: String::new(),
+        instruction_provider: None,
         model: Box::new(model),
         generate_content_config: None,
         tools: vec![Box::new(SandboxJobTool)],
@@ -100,6 +102,7 @@ fn long_running_tool_pending_event_is_final_response() {
             content: Some(sandbox_tool_call_content()),
             partial: false,
             usage: None,
+            metadata: None,
         },
     ));
     let runner = Runner::new(
@@ -148,11 +151,13 @@ fn later_tool_response_continues_original_agent_from_history() {
                 content: Some(sandbox_tool_call_content()),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
             LlmResponse {
                 content: Some(text_content(Role::Model, "The sandbox job passed.")),
                 partial: false,
                 usage: None,
+                metadata: None,
             },
         ],
     );
